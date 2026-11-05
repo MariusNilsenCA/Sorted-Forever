@@ -222,7 +222,7 @@ local function QueryItemCounts(i, itemID, GUIDs, tooltipID)
         local bagColor, bankColor, reagentColor
         if bagCount > 0 then bagColor = textColor else bagColor = grayedTextColor end
         if bankCount > 0 then bankColor = textColor else bankColor = grayedTextColor end
-        if not Sorted_IsClassic() then
+        if S.WoWVersion() > 3 then
             if reagentCount > 0 then reagentColor = textColor else reagentColor = grayedTextColor end
             right = string.format("%s%6d |TInterface\\Addons\\Sorted\\Textures\\Tooltip-Icons:20:20:0:0:128:32:0:32:0:32|t %s%6d |TInterface\\Addons\\Sorted\\Textures\\Tooltip-Icons:20:20:0:0:128:32:32:64:0:32|t %s%6d |TInterface\\Addons\\Sorted\\Textures\\Tooltip-Icons:20:20:0:0:128:32:64:96:0:32|t", bagColor, bagCount, bankColor, bankCount, reagentColor, reagentCount)
         else
