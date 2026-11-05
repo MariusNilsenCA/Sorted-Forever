@@ -56,6 +56,11 @@ end
 
 -- S.WoWVersion() returns the major WoW version number, Classic: 1, TBC: 2, WotlK: 3, etc...
 local WoWMajorVersionNumber = tonumber(string.sub(GetBuildInfo(), 1, 2))
+-- WoW Forever reports 1.60.x but runs the current retail UI (interface 16xxx), so it takes the retail paths
+local tocVersion = select(4, GetBuildInfo())
+if tocVersion >= 16000 and tocVersion < 20000 then
+    WoWMajorVersionNumber = 12
+end
 function S.WoWVersion()
     return WoWMajorVersionNumber
 end
