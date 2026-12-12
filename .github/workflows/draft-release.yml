@@ -1,0 +1,63 @@
+# On every push to main that changes the addon, build Sorted.zip and leave it in a draft release.
+# Publishing the draft (one click on the Releases page) is what makes WowUp offer the update.
+name: Draft release
+
+on:
+  push:
+    branches: [main]
+    paths: ["Sorted/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: draft-release
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pick the next version
+        id: version
+        run: |
+          base=$(grep -m1 '^## Version:' Sorted/Sorted.toc | sed 's/^## Version: *//' | tr -d '\r ')
+          # Highest number used so far, published or draft
+          last=$(gh release list --limit 200 --json tagName --jq '.[].tagName' \
+            | sed -n "s/^v${base}-controller\.\([0-9]*\)$/\1/p" | sort -n | tail -1)
+          next=$(( ${last:-0} + 1 ))
+          echo "tag=v${base}-controller.${next}" >> "$GITHUB_OUTPUT"
+          echo "base=${base}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Sorted.zip
+        run: zip -qr Sorted.zip Sorted -x '*.git*'
+
+      - name: Replace any older draft with a new one
+        run: |
+          # Only one draft waits at a time: the newest build
+          gh release list --limit 200 --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName' \
+            | while read -r old; do gh release delete "$old" --yes; done
+          previous=$(gh release list --limit 200 --exclude-drafts --json tagName --jq '.[0].tagName // empty')
+          {
+            echo "Sorted ${{ steps.version.outputs.base }} for WoW Forever, with controller (gamepad UI) support."
+            echo
+            echo "Changes:"
+            if [ -n "$previous" ] && git rev-parse -q --verify "refs/tags/$previous" >/dev/null; then
+              git log --no-merges --format='- %s' "$previous..HEAD" -- Sorted
+            else
+              git log --no-merges --format='- %s' -5 -- Sorted
+            fi
+            echo
+            echo "Install: WowUp > Install from URL > https://github.com/${{ github.repository }}, or unzip Sorted.zip into Interface/AddOns."
+          } > notes.md
+          gh release create "${{ steps.version.outputs.tag }}" Sorted.zip --draft \
+            --target "$GITHUB_SHA" \
+            --title "Sorted ${{ steps.version.outputs.base }} with controller support (${{ steps.version.outputs.tag }})" \
+            --notes-file notes.md
