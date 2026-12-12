@@ -55,5 +55,6 @@ SettingsFrame_Categories.lua
 DropdownMenu.lua
 MarkerIconMenu.lua
 Sorted.lua
+Gamepad.lua
 
 API.lua

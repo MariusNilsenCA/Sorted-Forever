@@ -864,7 +864,10 @@ local function CreateGroupHeading(list)
         end
     end
     function self:SetCollapsible(collapsible)
-        self.button:SetEnabled(collapsible)
+        -- The button is never disabled, it ignores clicks instead: heading frames are reused as
+        -- the list scrolls, and the controller cursor must not sit on a button whose enabled
+        -- state changes (the game's gamepad code reacts to that, see Gamepad.lua)
+        self.collapsible = collapsible
         if collapsible then
             --self.button:GetNormalTexture():SetDesaturated(false)
             self.button:SetAlpha(1)
@@ -877,7 +880,7 @@ local function CreateGroupHeading(list)
         if self.parent.isForFilteredItems then
             S.Settings.Set("filteredCollapsed", not S.Settings.Get("filteredCollapsed"))
             S.Utils.TriggerEvent("GroupingChanged")
-        else
+        elseif self.parent.collapsible ~= false then
             self.parent.list:ToggleGroupHeading(self.parent.group)
         end
     end)
@@ -891,6 +894,7 @@ end
 local function OnResize(self)
     local entryHeight = S.Settings.Get("iconSize") + S.Settings.Get("padding") * 2
     local y = 0
+    local createdEntries = false
 
     -- Create entries to fill frame
     local i = 0
@@ -899,6 +903,7 @@ local function OnResize(self)
         if not self.entryButtons[i] then
             self.entryButtons[i] = self.CreateEntry(self, self.listFrame)
             self.headingButtons[i] = CreateGroupHeading(self)
+            createdEntries = true
         end
         self.entryButtons[i]:SetParent(self.entryButtons[i].parentFrame)
         if not self.entryButtons[i]:IsShown() then
@@ -919,10 +924,14 @@ local function OnResize(self)
     self:PositionEntryButtons()
     self:UpdateEntryButtonIcons()
     self:UpdateEntryButtons()
+    if createdEntries and S.Gamepad then
+        S.Gamepad.OnListChanged(self)
+    end
 end
 local function OnResizeGrid(self)
     local size = S.Settings.Get("iconSizeGrid") + S.Settings.Get("paddingGrid") * 2
     local x,y = 0,0
+    local createdEntries = false
     local listWidth = self:GetWidth() - self.scrollBar:GetWidth()
     self.numEntriesAcross = math.floor(listWidth / size)
 
@@ -932,6 +941,7 @@ local function OnResizeGrid(self)
         if not self.entryButtons[i] then
             self.entryButtons[i] = self.CreateEntry(self, self.listFrame)
             self.headingButtons[i] = CreateGroupHeading(self)
+            createdEntries = true
         end
         self.entryButtons[i]:SetParent(self.entryButtons[i].parentFrame)
         if not self.entryButtons[i]:IsShown() then
@@ -955,6 +965,9 @@ local function OnResizeGrid(self)
     end
     self:PositionEntryButtons()
     self:UpdateEntryButtonIcons()
+    if createdEntries and S.Gamepad then
+        S.Gamepad.OnListChanged(self)
+    end
 end
 
 local function ScrollToTop(self)
@@ -1674,8 +1687,10 @@ local function SmoothScrollFrame_OnUpdate(self)
     end
 end
 
+S.allLists = S.allLists or {}
 function S.CreateList(parent, entryConstructor, minWidth, tColumns, sColumnSettings, bColumnHeadings, tGroups, groupingSettings)
     local self = CreateFrame("SCROLLFRAME", "", parent)
+    table.insert(S.allLists, self)
     
     self.gridView = false
     self.ToggleGridView = ToggleGridView

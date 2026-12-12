@@ -111,7 +111,14 @@ function S.CreateListEntry(list, template)
     --parent:SetAllPoints()
     local self = CreateFrame("FRAME", nil, list.listFrame--[[parent, template]])
 
-    self.button = CreateFrame("BUTTON", "SortedListEntryButton"..buttonCount, self, template)
+    -- Blizzard's item button templates are made for the ItemButton frame type, which supplies some of
+    -- their parts (NormalTexture, icon, Count...). Created as a plain Button, the template's OnLoad
+    -- fails in controller mode, where it uses NormalTexture.
+    local frameType = "BUTTON"
+    if template and ItemButtonMixin then
+        frameType = "ItemButton"
+    end
+    self.button = CreateFrame(frameType, "SortedListEntryButton"..buttonCount, self, template)
     self.button:SetFrameLevel(self:GetFrameLevel() + 1)
     buttonCount = buttonCount + 1
     self.button:ClearAllPoints()
@@ -134,6 +141,14 @@ function S.CreateListEntry(list, template)
             _G[self.button:GetName().."NormalTexture"]:ClearAllPoints()
             _G[self.button:GetName().."NormalTexture"]:SetTexture("")
             _G[self.button:GetName().."NormalTexture"]:Hide()
+        end
+        -- Overlays Blizzard's item button code shows again by itself (dimming items that don't match
+        -- an open window, search, crafting quality): Sorted draws its own, so these stay invisible
+        for _, key in ipairs({ "ItemContextOverlay", "searchOverlay", "ProfessionQualityOverlay" }) do
+            local overlay = self.button[key]
+            if type(overlay) == "table" and overlay.SetAlpha then
+                overlay:SetAlpha(0)
+            end
         end
     end
     self:ClearAllPoints()
@@ -187,8 +202,16 @@ function S.CreateListEntry(list, template)
             if parent.columnElements["TRACKED"] then
                 parent.columnElements["TRACKED"].trackButton:GetNormalTexture():Show()
             end
-            -- Mouse-following highlight texture
-            self:SetScript("OnUpdate", Button_FollowMouseWithHighlight)
+            parent.highlight:ClearAllPoints()
+            if S.Gamepad and S.Gamepad.IsCursorOn(self) then
+                -- Selected with the controller: highlight the whole row
+                parent.highlight:SetAllPoints()
+            else
+                -- Mouse-following highlight texture
+                parent.highlight:SetPoint("TOP")
+                parent.highlight:SetPoint("BOTTOM")
+                self:SetScript("OnUpdate", Button_FollowMouseWithHighlight)
+            end
         end
         parent.mouseEntered = true
 
