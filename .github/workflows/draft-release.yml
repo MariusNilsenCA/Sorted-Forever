@@ -5,7 +5,7 @@ name: Draft release
 on:
   push:
     branches: [main]
-    paths: ["Sorted/**"]
+    paths: ["Sorted/**", ".github/workflows/draft-release.yml"]
   workflow_dispatch:
 
 permissions:
@@ -29,11 +29,12 @@ jobs:
         id: version
         run: |
           base=$(grep -m1 '^## Version:' Sorted/Sorted.toc | sed 's/^## Version: *//' | tr -d '\r ')
-          # Highest number used so far, published or draft
-          last=$(gh release list --limit 200 --json tagName --jq '.[].tagName' \
-            | sed -n "s/^v${base}-controller\.\([0-9]*\)$/\1/p" | sort -n | tail -1)
+          # Highest number used so far, in releases (published or draft) and tags, with or
+          # without a leading "v"; the new tag has no "v" (2.4.5-controller.3)
+          last=$( { gh release list --limit 200 --json tagName --jq '.[].tagName'; git tag -l; } \
+            | sed -n "s/^v\{0,1\}${base}-controller\.\([0-9]*\)$/\1/p" | sort -n | tail -1)
           next=$(( ${last:-0} + 1 ))
-          echo "tag=v${base}-controller.${next}" >> "$GITHUB_OUTPUT"
+          echo "tag=${base}-controller.${next}" >> "$GITHUB_OUTPUT"
           echo "base=${base}" >> "$GITHUB_OUTPUT"
 
       - name: Build Sorted.zip
