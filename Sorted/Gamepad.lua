@@ -763,13 +763,13 @@ hooksecurefunc("SetOverrideBinding", OnOverrideBinding)
 hooksecurefunc("SetOverrideBindingClick", OnOverrideBinding)
 
 
--- Y: the item's menu (Destroy, Share in chat, Split stack).
--- Only actions that don't run the game's own controller windows from Sorted's code: started by an
--- addon, those (the action bar editor behind "Bind to Action Bar", the game's split window) push
--- their key sets onto the game's controller binding stack marked as the addon's, and later the
--- game's radial menu and action bars are blocked ("Sorted tried to call the protected function
--- SetPreferredGamepadInteractTarget"). So there is no Bind to Action Bar (the game's own bags have
--- it), and Split stack uses Sorted's own small window.
+-- Y: the item's menu (Bind to Action Bar, Destroy, Share in chat, Split stack).
+-- The game's own controller windows, started from an addon's code, push their key sets onto the
+-- game's controller binding stack marked as the addon's, and later the game's radial menu and
+-- action bars can be blocked ("Sorted tried to call the protected function
+-- SetPreferredGamepadInteractTarget") until a reload. Split stack therefore uses Sorted's own small
+-- window. Bind to Action Bar has no such replacement: it starts the game's action bar editor, as the
+-- game's own bags do, and accepts that risk (the binding itself works).
 local OpenSplitWindow -- defined below
 
 local function ItemOf(button)
@@ -791,6 +791,19 @@ function GP.ItemActions(button)
         return {}
     end
     local actions = {}
+    local itemID = info.itemID
+    local editFrame = _G.GamepadActionBarEditFrame
+    if itemID and editFrame and editFrame.BindItem and C_Item and C_Item.IsUsableItem
+        and C_Item.IsUsableItem(itemID) and not GetCursorInfo() then
+        table.insert(actions, {
+            label = _G.CONTEXT_ACTION_LABEL_BIND_TO_GAMEPAD_ACTION_BAR or "Bind to Action Bar",
+            func = function()
+                if not InCombat() then
+                    editFrame:BindItem(itemID)
+                end
+            end,
+        })
+    end
     if not info.isLocked and C_Item and C_Item.ConfirmDeleteItem then
         table.insert(actions, {
             label = _G.CONTEXT_ACTION_LABEL_DESTROY_ITEM or DELETE or "Destroy",
