@@ -1437,13 +1437,25 @@ end
 
 -- LB / RB step through the window's parts, left to right:
 --   side tabs (bank, guild bank, warband, currency) - column headings - items - category buttons
--- LB goes one part left, RB one part right, and at either end the cursor stays. (From anywhere
--- else, RB goes to the categories and LB to the items.)
+--   - Sell Trash button (in the footer)
+-- LB goes one part left, RB one part right, and at either end it wraps around (RB on Sell Trash
+-- goes to the side tabs, LB on the side tabs to Sell Trash). (From anywhere else, RB goes to the
+-- categories and LB to the items.)
+
+local function TrashButton()
+    local button = f.foot and f.foot.sellTrashButton
+    if button and button:IsVisible() then
+        return button
+    end
+end
 
 -- The part of the window the button is in
 local function ZoneOf(button)
     if not button then
         return nil
+    end
+    if f.foot and button == f.foot.sellTrashButton then
+        return "trash"
     end
     if GP.IsColumnHeading(button) then
         return "headings"
@@ -1468,18 +1480,18 @@ local function ZoneOf(button)
     return nil
 end
 
--- To the selected category's button, else the first one shown
+-- To the selected category's button, else the first one shown. Returns whether it found one.
 local function SelectCategories()
     local categories = f.categoriesFrame
     if not (categories and categories:IsVisible()) then
-        return
+        return false
     end
     local first
     for _, button in ipairs(categories.buttons or {}) do
         if button:IsVisible() then
             if button.GetChecked and button:GetChecked() then
                 Select(button)
-                return
+                return true
             end
             first = first or button
         end
@@ -1489,6 +1501,16 @@ local function SelectCategories()
     end
     if first then
         Select(first)
+        return true
+    end
+    return false
+end
+
+-- To the Sell Trash button in the footer
+local function SelectTrash()
+    local button = TrashButton()
+    if button then
+        Select(button)
     end
 end
 
@@ -1553,8 +1575,15 @@ function GP.SelectCategories()
         SelectHeadings()
     elseif zone == "headings" then
         SelectItems()
-    elseif zone ~= "categories" then
-        SelectCategories()
+    elseif zone == "categories" then
+        SelectTrash()
+    elseif zone == "trash" then
+        SelectTabs() -- around to the start
+    else
+        -- No category buttons shown: on to the Sell Trash button
+        if not SelectCategories() then
+            SelectTrash()
+        end
     end
 end
 
@@ -1568,6 +1597,12 @@ function GP.SelectItems()
         SelectHeadings()
     elseif zone == "headings" then
         SelectTabs()
+    elseif zone == "tabs" then
+        SelectTrash() -- around to the end
+    elseif zone == "trash" then
+        if not SelectCategories() then
+            SelectItems()
+        end
     elseif zone == "categories" or zone == nil then
         SelectItems()
     end
