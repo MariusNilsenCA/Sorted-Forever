@@ -37,8 +37,17 @@ jobs:
           echo "tag=${base}-controller.${next}" >> "$GITHUB_OUTPUT"
           echo "base=${base}" >> "$GITHUB_OUTPUT"
 
-      - name: Build Sorted.zip
-        run: zip -qr Sorted.zip Sorted -x '*.git*'
+      - name: Build Sorted.zip, the -forever zip and release.json
+        run: |
+          # Sorted.zip for plain installs; the -forever zip and release.json tell
+          # WoWDeck and WowUp that the release is for WoW Forever.
+          zip -qr Sorted.zip Sorted -x '*.git*'
+          ZIP="Sorted-${{ steps.version.outputs.tag }}-forever.zip"
+          cp Sorted.zip "$ZIP"
+          cat > release.json <<JSON
+          {"releases":[{"name":"Sorted","version":"${{ steps.version.outputs.tag }}","filename":"$ZIP","nolib":false,"metadata":[{"flavor":"forever","interface":16001}]}]}
+          JSON
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
 
       - name: Replace any older draft with a new one
         run: |
@@ -58,7 +67,7 @@ jobs:
             echo
             echo "Install: WowUp > Install from URL > https://github.com/${{ github.repository }}, or unzip Sorted.zip into Interface/AddOns."
           } > notes.md
-          gh release create "${{ steps.version.outputs.tag }}" Sorted.zip --draft \
+          gh release create "${{ steps.version.outputs.tag }}" Sorted.zip "$ZIP" release.json --draft \
             --target "$GITHUB_SHA" \
             --title "Sorted ${{ steps.version.outputs.base }} with controller support (${{ steps.version.outputs.tag }})" \
             --notes-file notes.md
