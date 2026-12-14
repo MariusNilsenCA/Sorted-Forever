@@ -767,10 +767,10 @@ hooksecurefunc("SetOverrideBindingClick", OnOverrideBinding)
 -- The game's own controller windows, started from an addon's code, push their key sets onto the
 -- game's controller binding stack marked as the addon's, and later the game's radial menu and
 -- action bars can be blocked ("Sorted tried to call the protected function
--- SetPreferredGamepadInteractTarget") until a reload. Split stack therefore uses Sorted's own small
--- window. Bind to Action Bar has no such replacement: it starts the game's action bar editor, as the
--- game's own bags do, and accepts that risk (the binding itself works).
+-- SetPreferredGamepadInteractTarget") until a reload. So Split stack uses Sorted's own small window,
+-- and Bind to Action Bar Sorted's own button picker (below), never the game's action bar editor.
 local OpenSplitWindow -- defined below
+local OpenBindPicker -- defined below
 
 local function ItemOf(button)
     local row = RowOf(button)
@@ -792,15 +792,12 @@ function GP.ItemActions(button)
     end
     local actions = {}
     local itemID = info.itemID
-    local editFrame = _G.GamepadActionBarEditFrame
-    if itemID and editFrame and editFrame.BindItem and C_Item and C_Item.IsUsableItem
+    if itemID and GP.CanBindItems() and C_Item and C_Item.IsUsableItem
         and C_Item.IsUsableItem(itemID) and not GetCursorInfo() then
         table.insert(actions, {
             label = _G.CONTEXT_ACTION_LABEL_BIND_TO_GAMEPAD_ACTION_BAR or "Bind to Action Bar",
             func = function()
-                if not InCombat() then
-                    editFrame:BindItem(itemID)
-                end
+                OpenBindPicker(button, itemID)
             end,
         })
     end
@@ -985,6 +982,304 @@ OpenSplitWindow = function(button, bag, slot, itemID, count)
     end)
 end
 
+-- Bind to Action Bar: Sorted's own button picker (the idea and the slot lookup come from BagPad, by
+-- Chris, MIT licence). It names the item and waits for a controller button: the button pressed
+-- (with LT, RT or both held for the other bars) gets the item, which is placed straight into that
+-- button's action slot (PlaceAction), as dragging it there with the mouse would. B with no trigger
+-- held cancels. The keys are read by a frame of Sorted's own (OnGamePadButtonDown) and the picker
+-- is not shown to the focus manager, so none of the game's controller code runs from Sorted's.
+local BIND_ACTION_BUTTONS = 8
+local BIND_BARS = { none = "topBar", lt = "leftBar", rt = "rightBar", both = "bottomBar" }
+local TRIGGER_LEFT = _G.GAMEPAD_TRIGGER_LEFT or "PADLTRIGGER"
+local TRIGGER_RIGHT = _G.GAMEPAD_TRIGGER_RIGHT or "PADRTRIGGER"
+-- Keys the picker keeps from the game while it is open (besides the action buttons' keys)
+local BIND_MODAL_KEYS = { "PAD1", "PAD2", "PAD3", "PAD4", "PAD5", "PAD6", "PADDUP", "PADDDOWN",
+    "PADDLEFT", "PADDRIGHT", "PADLSHOULDER", "PADRSHOULDER", TRIGGER_LEFT, TRIGGER_RIGHT,
+    "PADLSTICK", "PADRSTICK", "PADBACK", "PADFORWARD" }
+local BIND_WIDTH, BIND_PAD, BIND_ICON = 300, 12, 32
+local bindPicker
+
+local function GamepadActionBars()
+    local main = _G.GamepadMainActionBarFrame
+    local unit = main and main.PageUnit
+    return unit and unit.actionBars
+end
+
+function GP.CanBindItems()
+    return GamepadActionBars() ~= nil and PlaceAction ~= nil and C_Item and C_Item.PickupItem ~= nil
+end
+
+local function KeyName(key)
+    local text = GetBindingText and GetBindingText(key)
+    if text and text ~= "" then
+        return text
+    end
+    return key
+end
+
+local function BindModifier(picker)
+    local lt, rt = picker.held[TRIGGER_LEFT], picker.held[TRIGGER_RIGHT]
+    if lt and rt then
+        return "both"
+    end
+    return lt and "lt" or (rt and "rt" or "none")
+end
+
+-- The action slot of the action button `index` (1-8) on the bar the held triggers choose
+local function BindSlot(picker, index)
+    local bars = GamepadActionBars()
+    local bar = bars and bars[BIND_BARS[BindModifier(picker)]]
+    local buttons = bar and bar.actionButtons
+    local button = buttons and buttons[index]
+    local slot = button and button.GetID and button:GetID()
+    if slot and slot > 0 then
+        return slot
+    end
+end
+
+local function UpdateBindPicker(picker)
+    local modifier = BindModifier(picker)
+    local lt, rt = KeyName(TRIGGER_LEFT), KeyName(TRIGGER_RIGHT)
+    local bar = ({ lt = lt, rt = rt, both = lt .. " + " .. rt })[modifier] or "no trigger held"
+    picker.barText:SetText("Bar: " .. bar)
+    local height = BIND_PAD + BIND_ICON + 10 + picker.text:GetStringHeight() + 8
+        + picker.barText:GetStringHeight()
+    if (picker.note:GetText() or "") ~= "" then
+        height = height + 8 + picker.note:GetStringHeight()
+    end
+    picker:SetHeight(height + BIND_PAD)
+end
+
+local function PlaceItem(itemID, slot)
+    if C_GamepadUI and C_GamepadUI.IsValidGamepadActionStorageSlotIndex
+        and not C_GamepadUI.IsValidGamepadActionStorageSlotIndex(slot) then
+        return false
+    end
+    ClearCursor()
+    C_Item.PickupItem(itemID)
+    if not GetCursorInfo() then
+        return false
+    end
+    PlaceAction(slot)
+    ClearCursor()
+    local kind, id = GetActionInfo(slot)
+    return kind == "item" and id == itemID
+end
+
+local function BindPress(picker, key)
+    if InCombat() then
+        picker:Hide()
+        return
+    end
+    local modifier = BindModifier(picker)
+    local index = picker.keys[key]
+    local slot = index and BindSlot(picker, index)
+    if key == FACE_RIGHT and modifier == "none" and not slot then
+        picker:Hide()
+        return
+    end
+    if not index then
+        return -- not an action button: kept from the game while the picker is open
+    end
+    if not slot then
+        picker.note:SetText("That button is kept for the game's own actions. Try another, or hold a trigger.")
+        UpdateBindPicker(picker)
+        return
+    end
+    local itemID = picker.itemID
+    if PlaceItem(itemID, slot) then
+        local prefix = ({ lt = KeyName(TRIGGER_LEFT) .. " + ", rt = KeyName(TRIGGER_RIGHT) .. " + ",
+            both = KeyName(TRIGGER_LEFT) .. " + " .. KeyName(TRIGGER_RIGHT) .. " + " })[modifier] or ""
+        local name = C_Item.GetItemInfo(itemID) or "The item"
+        print("|cff00ccffSorted:|r " .. name .. " is now on " .. prefix .. KeyName(key) .. ".")
+        picker:Hide()
+    else
+        picker.note:SetText("The game didn't take it there. Try another button.")
+        UpdateBindPicker(picker)
+    end
+end
+
+local function SetPropagate(frame, propagate)
+    if not InCombat() then
+        frame:SetPropagateKeyboardInput(propagate)
+    end
+end
+
+local function CreateBindPicker()
+    local ok, picker = pcall(CreateFrame, "Frame", "SortedGamepadBindPicker", UIParent, "TooltipBackdropTemplate")
+    if not ok or not picker then
+        picker = CreateFrame("Frame", "SortedGamepadBindPicker", UIParent)
+        local background = picker:CreateTexture(nil, "BACKGROUND")
+        background:SetAllPoints()
+        background:SetColorTexture(0, 0, 0, 0.9)
+    end
+    picker:SetFrameStrata("FULLSCREEN_DIALOG")
+    picker:SetToplevel(true)
+    picker:SetClampedToScreen(true)
+    picker:EnableMouse(true)
+    picker:SetWidth(BIND_WIDTH)
+    picker:Hide()
+    picker.held, picker.keys = {}, {}
+
+    local icon = picker:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(BIND_ICON, BIND_ICON)
+    icon:SetPoint("TOPLEFT", BIND_PAD, -BIND_PAD)
+    icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    picker.icon = icon
+    local name = picker:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    name:SetPoint("LEFT", icon, "RIGHT", 10, 0)
+    name:SetPoint("RIGHT", picker, "RIGHT", -BIND_PAD, 0)
+    name:SetJustifyH("LEFT")
+    name:SetWordWrap(false)
+    picker.name = name
+    local text = picker:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    text:SetPoint("TOPLEFT", BIND_PAD, -(BIND_PAD + BIND_ICON + 10))
+    text:SetPoint("RIGHT", picker, "RIGHT", -BIND_PAD, 0)
+    text:SetJustifyH("LEFT")
+    text:SetSpacing(3)
+    picker.text = text
+    local barText = picker:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    barText:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -8)
+    barText:SetPoint("RIGHT", picker, "RIGHT", -BIND_PAD, 0)
+    barText:SetJustifyH("LEFT")
+    picker.barText = barText
+    local note = picker:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    note:SetPoint("TOPLEFT", barText, "BOTTOMLEFT", 0, -8)
+    note:SetPoint("RIGHT", picker, "RIGHT", -BIND_PAD, 0)
+    note:SetJustifyH("LEFT")
+    note:SetTextColor(1, 0.45, 0.4)
+    picker.note = note
+
+    -- Reads the controller's buttons while the picker is open: keys it handles are kept from the
+    -- game (propagation off for that press), every other key reaches the game as normal
+    local catcher = CreateFrame("Frame", nil, UIParent)
+    catcher:SetFrameStrata("TOOLTIP")
+    catcher:SetFrameLevel(9000)
+    catcher:SetSize(1, 1)
+    catcher:SetPoint("TOPLEFT")
+    catcher:Hide()
+    picker.catcher = catcher
+    catcher:SetScript("OnGamePadButtonDown", function(_, key)
+        local handled = picker:IsShown() and picker.modal[key] == true
+        SetPropagate(catcher, not handled)
+        if not handled then
+            return
+        end
+        picker.down[key] = true
+        if key == TRIGGER_LEFT or key == TRIGGER_RIGHT then
+            picker.held[key] = true
+            UpdateBindPicker(picker)
+        else
+            BindPress(picker, key)
+        end
+    end)
+    catcher:SetScript("OnGamePadButtonUp", function(_, key)
+        local handled = picker.down[key] == true
+        picker.down[key] = nil
+        if picker.held[key] then
+            picker.held[key] = nil
+            if picker:IsShown() then
+                UpdateBindPicker(picker)
+            end
+        end
+        SetPropagate(catcher, not handled)
+        -- Closed, and every key it took is let go: the catcher stops listening
+        if not picker:IsShown() and next(picker.down) == nil then
+            catcher:Hide()
+        end
+    end)
+
+    picker:SetScript("OnShow", function(self)
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+        wipe(self.down)
+        wipe(self.held)
+        catcher:Show()
+        if not InCombat() then
+            catcher:EnableGamePadButton(true)
+        end
+        SetPropagate(catcher, true)
+    end)
+    picker:SetScript("OnHide", function(self)
+        wipe(self.held)
+        -- The release of the key that closed it still has to be kept from the game
+        if next(self.down) == nil or InCombat() then
+            catcher:Hide()
+        end
+        if not InCombat() then
+            SetPropagate(catcher, true)
+        end
+        local anchor = self.anchor
+        self.anchor = nil
+        if anchor then
+            After(0, function()
+                if not InCombat() and anchor:IsVisible() then
+                    Select(anchor)
+                end
+            end)
+        end
+    end)
+    catcher:SetScript("OnHide", function()
+        wipe(picker.down)
+        if not InCombat() then
+            catcher:EnableGamePadButton(false)
+        end
+    end)
+    -- Propagation can't be changed in combat: the picker closes when combat starts
+    catcher:RegisterEvent("PLAYER_REGEN_DISABLED")
+    catcher:SetScript("OnEvent", function()
+        picker:Hide()
+        catcher:Hide()
+    end)
+    picker.down = {}
+    return picker
+end
+
+OpenBindPicker = function(button, itemID)
+    if InCombat() or not itemID or not GP.CanBindItems() then
+        return
+    end
+    bindPicker = bindPicker or CreateBindPicker()
+    local picker = bindPicker
+    picker:Hide()
+    picker.itemID = itemID
+    wipe(picker.keys)
+    picker.modal = {}
+    for _, key in ipairs(BIND_MODAL_KEYS) do
+        picker.modal[key] = true
+    end
+    for index = 1, BIND_ACTION_BUTTONS do
+        local key = GetBindingKey("GAMEPADACTIONBUTTON" .. index, 1)
+        if key then
+            picker.keys[key] = index
+            picker.modal[key] = true
+        end
+    end
+    local name, _, quality = C_Item.GetItemInfo(itemID)
+    local r, g, b = 1, 1, 1
+    if quality and C_Item.GetItemQualityColor then
+        r, g, b = C_Item.GetItemQualityColor(quality)
+    end
+    picker.icon:SetTexture(C_Item.GetItemIconByID(itemID))
+    picker.name:SetText(name or "")
+    picker.name:SetTextColor(r, g, b)
+    picker.text:SetText("Press the button to put it on. Hold " .. KeyName(TRIGGER_LEFT) .. ", "
+        .. KeyName(TRIGGER_RIGHT) .. " or both for the other bars. " .. KeyName(FACE_RIGHT)
+        .. " with no trigger held cancels.")
+    picker.note:SetText("")
+    picker:ClearAllPoints()
+    local x = button:GetCenter()
+    if x and UIParent:GetWidth() and x > UIParent:GetWidth() / 2 then
+        picker:SetPoint("TOPRIGHT", button, "TOPLEFT", -4, 0)
+    else
+        picker:SetPoint("TOPLEFT", button, "TOPRIGHT", 4, 0)
+    end
+    picker.anchor = button
+    UpdateBindPicker(picker)
+    picker:Show()
+end
+
 -- The menu is Sorted's own small popup, shown to the focus manager as Sorted's other popups are,
 -- so the cursor goes into it. (The game's context menus take the cursor only when the game
 -- itself opens them: opened by an addon, their gamepad setup is refused as insecure.)
@@ -1017,7 +1312,8 @@ local function CreateItemMenu()
         if anchor then
             After(0, function()
                 if not InCombat() and anchor:IsVisible() and not (itemMenu and itemMenu:IsShown())
-                    and not (splitWindow and splitWindow:IsShown()) then
+                    and not (splitWindow and splitWindow:IsShown())
+                    and not (bindPicker and bindPicker:IsShown()) then
                     Select(anchor)
                 end
             end)
