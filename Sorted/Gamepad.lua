@@ -613,37 +613,53 @@ function GP.BagSlotOf(button)
     end
 end
 
--- Just before each click (out of combat only: X is not bound in combat), point the secure button
--- at the item under the cursor
+-- The secure button X clicks is pointed at the item under the cursor ahead of time: when the cursor
+-- moves (Bind, below) and a few times a second while X is bound, as windows such as the merchant
+-- open and close. Never from the click itself: a PreClick script of Sorted's ran inside the game's
+-- secure item use, so the use, and what the game did during it (its buff bar refreshing when the
+-- item gave a buff), counted as Sorted's, and in combat the buff bar then failed on hidden values
+-- ("attempt to compare ... a secret number value, while execution tainted by 'Sorted'").
 local useButton = CreateFrame("Button", USE_BUTTON, UIParent, "SecureActionButtonTemplate")
 useButton:SetSize(1, 1)
 useButton:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 10, -10) -- off screen
 useButton:EnableMouse(false)
 useButton:RegisterForClicks("AnyUp", "AnyDown") -- the template acts on one of them, per the game's setting
 useButton:SetAttribute("type", nil)
+local useType, useValue -- what the button is set to now (attributes are only written on a change)
 function GP.PrepareUseButton()
     if InCombat() then
         return
     end
-    useButton:SetAttribute("type", nil)
-    useButton:SetAttribute("item", nil)
-    useButton:SetAttribute("clickbutton", nil)
+    local wantType, wantValue
     local button = boundButton
-    if not (button and GP.IsItemButton(button) and button:IsVisible()) then
+    if button and GP.IsItemButton(button) and button:IsVisible() then
+        if GP.RightClickIsSpecial() then
+            wantType, wantValue = "click", button
+        else
+            local bag, slot = GP.BagSlotOf(button)
+            if bag then
+                wantType, wantValue = "item", bag .. " " .. slot
+            end
+        end
+    end
+    if wantType == useType and wantValue == useValue then
         return
     end
-    if GP.RightClickIsSpecial() then
-        useButton:SetAttribute("type", "click")
-        useButton:SetAttribute("clickbutton", button)
-        return
-    end
-    local bag, slot = GP.BagSlotOf(button)
-    if bag then
-        useButton:SetAttribute("type", "item")
-        useButton:SetAttribute("item", bag .. " " .. slot)
-    end
+    useType, useValue = wantType, wantValue
+    useButton:SetAttribute("type", nil)
+    useButton:SetAttribute("item", wantType == "item" and wantValue or nil)
+    useButton:SetAttribute("clickbutton", wantType == "click" and wantValue or nil)
+    useButton:SetAttribute("type", wantType)
 end
-useButton:SetScript("PreClick", GP.PrepareUseButton)
+-- Keeps it current while X is bound (a merchant opening turns "use" into "sell", for example)
+local useRefreshElapsed = 0
+useButton:SetScript("OnUpdate", function(_, elapsed)
+    useRefreshElapsed = useRefreshElapsed + elapsed
+    if useRefreshElapsed >= 0.1 then
+        useRefreshElapsed = 0
+        GP.PrepareUseButton()
+    end
+end)
 
 local function UseTarget()
     if not GP.IsEnabled() then
@@ -674,6 +690,7 @@ local function Bind(button)
     ClearOverrideBindings(binder)
     boundButton, boundAction = nil, nil
     if not button then
+        GP.PrepareUseButton()
         return
     end
     if GP.IsItemButton(button) then
@@ -686,6 +703,7 @@ local function Bind(button)
     end
     SetOverrideBindingClick(binder, true, FACE_TOP, MORE_BUTTON, "LeftButton")
     boundButton = button
+    GP.PrepareUseButton()
 end
 
 -- RB / LB: the cursor jumps to the category buttons / back to the items, while the bag window has
