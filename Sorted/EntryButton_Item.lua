@@ -308,8 +308,16 @@ function S.CreateItemEntry(list, template)
         self.button.SetBagID = ContainerFrameItemButtonMixin.SetBagID
         self.button.GetBagID = ContainerFrameItemButtonMixin.GetBagID
     end
-    self.button.IsReadable = Button_IsReadable
-    self.button.HasItem = Button_HasItem
+    -- Where the game's template has these, they must not be replaced: the gamepad UI's bag window
+    -- refreshes its button prompts after every item click and bag update, even while hidden, and calls
+    -- IsReadable on the item under the cursor. Sorted's own function there tainted the game's whole
+    -- button prompt system (errors in combat, "blocked from an action" blamed on Sorted).
+    if not self.button.IsReadable then
+        self.button.IsReadable = Button_IsReadable
+    end
+    if not self.button.HasItem then
+        self.button.HasItem = Button_HasItem
+    end
     
     self.button:SetScript("OnLeave", function(self)
         if S.WoWVersion() < 10 then
@@ -322,7 +330,7 @@ function S.CreateItemEntry(list, template)
             if ( not SpellIsTargeting() ) then
                 ResetCursor()
             end
-            if ( ArtifactFrame and self:HasItem() ) then
+            if ArtifactFrame then -- Sorted only shows buttons with items
                 ArtifactFrame:OnInventoryItemMouseLeave(self:GetBagID(), self:GetID())
             end
             ClearCursorHoveredItem()
