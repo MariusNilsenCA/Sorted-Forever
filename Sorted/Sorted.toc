@@ -1,4 +1,4 @@
-## Interface: 120000, 16001
+## Interface: 120100, 120105, 16001, 50504, 20506, 11509
 ## Title: |A:::|a|TInterface\Addons\Sorted\Textures\Addon-Text:24:96|t
 ## Notes: Modern bag interface with efficient searching and filters.
 ## Notes-frFR: Interface de Sac moderne avec un système de recherche et de filtre efficace.
@@ -9,7 +9,7 @@
 ## Notes-esES: Interfaz de bolsa moderna con búsqueda eficiente y filtros.
 ## Notes-esMX: Interfaz de bolsa moderna con búsqueda eficiente y filtros.
 ## Notes-ptBR: Uma bolsa com interface moderana, com funções eficientes de filtros e procura.
-## Version: 2.4.5
+## Version: 2.5.0
 ## Author: Daft Vader
 ## SavedVariables: Sorted_Data, Sorted_AccountData, Sorted_SettingsProfiles, Sorted_DefaultSettingsProfile
 ## DefaultState: enabled
@@ -20,6 +20,7 @@ Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\lib.xml
 
+CrossVersioning.lua
 Utilities.lua
 Templates.xml
 Color.lua

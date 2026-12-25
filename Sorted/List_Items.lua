@@ -1079,7 +1079,7 @@ local function DelayedFilter(self)
             entry.filtered = false
 
             -- Bank tabs
-            if S.UseNewBank() and S.Utils.ContainerIsType(entry.data.bag, "BANK") then
+            if S.Versioning.ModernBank() and S.Utils.ContainerIsType(entry.data.bag, "BANK") then
                 local selectedTab = S.GetBankSelectedTab()
                 if selectedTab and selectedTab ~= entry.data.bag - Enum.BagIndex.CharacterBankTab_1 + 1 then
                     entry.filtered = true
@@ -1247,7 +1247,7 @@ local function FreeSpaceTooltip(self)
         end
     end
 
-    if S.WoWVersion() >= 7 then
+    if S.Versioning.BagSorting() then
         if self.type == "BAGS" then
             GameTooltip:AddLine(" ")
             GameTooltip:AddLine(S.Localize("TOOLTIP_CLEANUP_BAGS"), 0, 1, 0)
@@ -1290,7 +1290,7 @@ local function FreeSpaceOnLeave(self)
     S.Tooltip.Cancel()
 end
 local function FreeSpaceOnClick(self)
-    if S.WoWVersion() >= 10 then
+    if S.Versioning.BagSorting() then
         if self.type == "BAGS" then
             if SortBags then
                 SortBags()
@@ -1488,7 +1488,7 @@ local function UpdateContainerButtons(self)
 end
 local function UpdateContainerButtonsBank(self)
     local numSlots, full
-    if S.UseNewBank() then
+    if S.Versioning.ModernBank() then
         numSlots, full = 0, 0
     else
         numSlots, full = GetNumBankSlots()
@@ -1715,7 +1715,7 @@ function S.CreateItemList(parent, type, minWidth, itemButtonTemplate)
     list:HookScript("OnShow", function(self)
         -- Update BankFrame.selectedTab so items will go into either the bank or reagent bank correctly
         if self.type == "BANK" then
-            if S.UseNewBank() then
+            if S.Versioning.ModernBank() then
                 BankFrame.BankPanel:SetBankType(Enum.BankType.Character)
             else
                 if BankFrameTab1 then
@@ -1731,7 +1731,7 @@ function S.CreateItemList(parent, type, minWidth, itemButtonTemplate)
             BankFrame.selectedTab = 2
             self:UpdateReagentWarningMessage()
         elseif self.type == "ACCOUNT" then
-            if S.UseNewBank() then
+            if S.Versioning.ModernBank() then
                 BankFrame.BankPanel:SetBankType(Enum.BankType.Account)
             else
                 if BankFrameTab3 then
@@ -1834,7 +1834,7 @@ function S.CreateItemList(parent, type, minWidth, itemButtonTemplate)
         b.text:SetPoint("LEFT", b, "RIGHT")
         b.text:SetTextColor(1, 0.92, 0.8)
         b:SetScript("OnClick", PurchaseSlot)
-        if not S.UseNewBank() then
+        if not S.Versioning.ModernBank() then
             list:RegisterEvent("PLAYERBANKBAGSLOTS_CHANGED")
             list:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
         end

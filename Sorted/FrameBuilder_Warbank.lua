@@ -164,7 +164,7 @@ if S.WoWVersion() >= 11 then
     f.tabsFrame:SetScript("OnEvent", f.tabsFrame.Update)
 
     local b
-    if S.UseNewBank() then
+    if S.Versioning.ModernBank() then
         b = CreateFrame("BUTTON", nil, f.tabsFrame, "BankPanelPurchaseButtonScriptTemplate")
         b:SetAttribute("overrideBankType", Enum.BankType.Account)
     else

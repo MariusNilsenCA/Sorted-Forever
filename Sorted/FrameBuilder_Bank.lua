@@ -2,7 +2,7 @@ local _, S = ...
 local pairs, ipairs, string, type, time = pairs, ipairs, string, type, time
 
 -- The War Within 11.2 Bank
-if S.WoWVersion() >= 11 and S.UseNewBank() then
+if S.Versioning.ModernBank() then
     -- Side tab
     local sideTab, f = S.AddSideTab(BANK, "BANK")
 
