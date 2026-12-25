@@ -626,6 +626,22 @@ useButton:EnableMouse(false)
 useButton:RegisterForClicks("AnyUp", "AnyDown") -- the template acts on one of them, per the game's setting
 useButton:SetAttribute("type", nil)
 local useType, useValue -- what the button is set to now (attributes are only written on a change)
+-- Mage scrolls (WoW Forever): X casts Comprehend Scroll on them, as the Scroll Click addon does for
+-- Blizzard's bags. The secure button casts the spell, then the game targets the bag slot with it
+-- (the template's target-bag and target-slot). Item IDs from Scroll Click's list.
+local COMPREHEND_SCROLL = 1296017
+local MAGE_SCROLLS = {
+    [211780] = true, [211784] = true, [211785] = true, [211786] = true, [211787] = true,
+    [211853] = true, [211854] = true, [211855] = true, [213543] = true, [213544] = true,
+    [213545] = true, [213546] = true, [213547] = true, [281015] = true, [281016] = true,
+    [281017] = true, [281018] = true,
+}
+local function IsMageScroll(bag, slot)
+    if select(2, UnitClass("player")) ~= "MAGE" then return false end
+    if not (C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(COMPREHEND_SCROLL)) then return false end
+    local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bag, slot)
+    return info ~= nil and MAGE_SCROLLS[info.itemID] == true and not info.isLocked
+end
 function GP.PrepareUseButton()
     if InCombat() then
         return
@@ -637,7 +653,9 @@ function GP.PrepareUseButton()
             wantType, wantValue = "click", button
         else
             local bag, slot = GP.BagSlotOf(button)
-            if bag then
+            if bag and IsMageScroll(bag, slot) then
+                wantType, wantValue = "spell", bag .. " " .. slot
+            elseif bag then
                 wantType, wantValue = "item", bag .. " " .. slot
             end
         end
@@ -649,6 +667,11 @@ function GP.PrepareUseButton()
     useButton:SetAttribute("type", nil)
     useButton:SetAttribute("item", wantType == "item" and wantValue or nil)
     useButton:SetAttribute("clickbutton", wantType == "click" and wantValue or nil)
+    local spellBag, spellSlot
+    if wantType == "spell" then spellBag, spellSlot = wantValue:match("^(%S+) (%S+)$") end
+    useButton:SetAttribute("spell", spellBag and COMPREHEND_SCROLL or nil)
+    useButton:SetAttribute("target-bag", spellBag and tonumber(spellBag) or nil)
+    useButton:SetAttribute("target-slot", spellSlot and tonumber(spellSlot) or nil)
     useButton:SetAttribute("type", wantType)
 end
 -- Keeps it current while X is bound (a merchant opening turns "use" into "sell", for example)

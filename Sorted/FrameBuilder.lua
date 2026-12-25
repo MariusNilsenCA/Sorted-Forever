@@ -1670,9 +1670,19 @@ stb:SetScript("OnEnter", function(self)
                 s2 = CreateColor(1, 1, 1):WrapTextInColorCode(v.count.."x")..s2
             end
             GameTooltip:AddDoubleLine(s2..s.."]", S.Utils.FormatValueString(v.value), c.r, c.g, c.b, c2.r, c2.g, c2.b)
-            while _G["GameTooltipTextLeft"..i+1]:GetStringWidth() > 200 do
+            -- Shorten long names. The width can be a secret value (the tooltip line was used for
+            -- something secret before), and comparing a secret is an error: then leave the name whole.
+            local line = _G["GameTooltipTextLeft"..i+1]
+            local function TooWide()
+                local width = line and line:GetStringWidth()
+                if not width or (issecretvalue and issecretvalue(width)) then
+                    return false
+                end
+                return width > 200
+            end
+            while #s > 1 and TooWide() do
                 s = s:sub(1, -2)
-                _G["GameTooltipTextLeft"..i+1]:SetText(s2..s.."...]")
+                line:SetText(s2..s.."...]")
             end
         end
         local c = S.Utils.GetValueColor(value)
