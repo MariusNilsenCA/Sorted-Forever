@@ -774,15 +774,8 @@ do
             return nil
         end
         if not ring then
-            -- The empty ring (its border), shown while the stick is held; the gold fills it in
-            ringTrack = icon:CreateTexture(nil, "OVERLAY")
-            ringTrack:SetTexture(RING_TEXTURE)
-            ringTrack:SetSize(32, 32)
-            ringTrack:SetPoint("CENTER", icon, "CENTER")
-            ringTrack:SetVertexColor(0.25, 0.25, 0.25, 0.9)
-            ringTrack:Hide()
             ring = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
-            ring:SetSize(32, 32)
+            ring:SetSize(34, 34)
             ring:SetPoint("CENTER", icon, "CENTER")
             ring:SetFrameLevel(icon:GetFrameLevel() + 5)
             ring:SetHideCountdownNumbers(true)
@@ -792,6 +785,15 @@ do
             ring:SetUseCircularEdge(true)
             ring:SetSwipeTexture(RING_TEXTURE)
             ring:SetSwipeColor(1, 0.82, 0, 1)
+            -- The empty ring with its black edges, over the gold, shown while the stick is held;
+            -- the gold fills the band between the edges
+            local border = CreateFrame("Frame", nil, icon)
+            border:SetAllPoints(ring)
+            border:SetFrameLevel(ring:GetFrameLevel() + 2)
+            ringTrack = border:CreateTexture(nil, "OVERLAY")
+            ringTrack:SetTexture(RING_TEXTURE .. "-Border")
+            ringTrack:SetAllPoints()
+            ringTrack:Hide()
         end
         return ring
     end
