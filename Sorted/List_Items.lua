@@ -1120,6 +1120,11 @@ local function DelayedFilter(self)
                 end
             end
 
+            -- Controller bag filter (Gamepad.lua): only the items in the chosen bag
+            if not entry.filtered and self.filterBag ~= nil and entry.data.bag ~= self.filterBag then
+                entry.filtered = true
+            end
+
             if not entry.filtered then
                 entry.filtered = S.FilterItem(entry.data)
             end

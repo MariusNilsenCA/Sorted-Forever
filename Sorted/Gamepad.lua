@@ -1774,9 +1774,10 @@ end
 
 -- LB / RB step through the window's parts, left to right:
 --   side tabs (bank, guild bank, warband, currency) - column headings - items - category buttons
---   - Sell Trash button (in the footer)
--- LB goes one part left, RB one part right, and at either end it wraps around (RB on Sell Trash
--- goes to the side tabs, LB on the side tabs to Sell Trash). (From anywhere else, RB goes to the
+--   - Sell Trash button (in the footer) - bag buttons (in the footer; the cursor on one highlights
+--   the items in that bag)
+-- LB goes one part left, RB one part right, and at either end it wraps around (RB on the bags
+-- goes to the side tabs, LB on the side tabs to the bags). (From anywhere else, RB goes to the
 -- categories and LB to the items.)
 
 local function TrashButton()
@@ -1796,6 +1797,11 @@ local function ZoneOf(button)
     end
     if GP.IsColumnHeading(button) then
         return "headings"
+    end
+    for _, bag in ipairs(S.primaryItemList and S.primaryItemList.containerButtons or {}) do
+        if bag == button then
+            return "bags"
+        end
     end
     for _, tab in ipairs(f.sideTabs or {}) do
         if tab == button then
@@ -1843,12 +1849,30 @@ local function SelectCategories()
     return false
 end
 
--- To the Sell Trash button in the footer
+-- To the Sell Trash button in the footer. Returns whether it found it.
 local function SelectTrash()
     local button = TrashButton()
     if button then
         Select(button)
+        return true
     end
+    return false
+end
+
+-- To the leftmost bag button shown in the footer. Returns whether it found one.
+local function SelectBags()
+    local best, bestX
+    for _, bag in ipairs(S.primaryItemList and S.primaryItemList.containerButtons or {}) do
+        local x = bag:IsVisible() and bag:GetCenter()
+        if x and (not bestX or x < bestX) then
+            best, bestX = bag, x
+        end
+    end
+    if best then
+        Select(best)
+        return true
+    end
+    return false
 end
 
 -- Back to the item the cursor was last on in the list, else the first item
@@ -1913,13 +1937,19 @@ function GP.SelectCategories()
     elseif zone == "headings" then
         SelectItems()
     elseif zone == "categories" then
-        SelectTrash()
+        if not SelectTrash() and not SelectBags() then
+            SelectTabs()
+        end
     elseif zone == "trash" then
+        if not SelectBags() then
+            SelectTabs() -- around to the start
+        end
+    elseif zone == "bags" then
         SelectTabs() -- around to the start
     else
-        -- No category buttons shown: on to the Sell Trash button
-        if not SelectCategories() then
-            SelectTrash()
+        -- No category buttons shown: on to the Sell Trash button, else the bags
+        if not SelectCategories() and not SelectTrash() then
+            SelectBags()
         end
     end
 end
@@ -1935,7 +1965,13 @@ function GP.SelectItems()
     elseif zone == "headings" then
         SelectTabs()
     elseif zone == "tabs" then
-        SelectTrash() -- around to the end
+        if not SelectBags() and not SelectTrash() then -- around to the end
+            SelectItems()
+        end
+    elseif zone == "bags" then
+        if not SelectTrash() and not SelectCategories() then
+            SelectItems()
+        end
     elseif zone == "trash" then
         if not SelectCategories() then
             SelectItems()
@@ -1944,6 +1980,102 @@ function GP.SelectItems()
         SelectItems()
     end
 end
+
+-- A on a bag button shows only the items in that bag; A on it again shows all bags again. The
+-- chosen bag's button stays lit. (The mouse keeps the game's clicks: pick up, right-click empty.)
+local wrappedBags = setmetatable({}, { __mode = "k" })
+local function MarkBags(list)
+    for _, bag in ipairs(list.containerButtons or {}) do
+        if list.filterBag ~= nil and bag.containerID == list.filterBag then
+            bag:LockHighlight()
+        else
+            bag:UnlockHighlight()
+        end
+    end
+end
+function GP.ToggleBagFilter(list, bag)
+    if list.filterBag == bag then
+        list.filterBag = nil
+    else
+        list.filterBag = bag
+    end
+    MarkBags(list)
+    list:ScheduleUpdate(false, true)
+    if list.ScrollToTop then
+        list:ScrollToTop()
+    end
+end
+local function WrapBags(list)
+    for _, bag in ipairs(list.containerButtons or {}) do
+        if not wrappedBags[bag] then
+            wrappedBags[bag] = true
+            local original = bag:GetScript("OnClick")
+            bag:SetScript("OnClick", function(self, button, down)
+                if button == "LeftButton" and GP.IsCursorOn(self) then
+                    GP.ToggleBagFilter(list, self.containerID)
+                elseif original then
+                    original(self, button, down)
+                end
+            end)
+        end
+    end
+end
+
+-- D-pad left / right go from bag to bag (the cursor finds no next bag by itself); at the end
+-- bag the cursor stays where it is
+local function LinkBags(list)
+    local directions = _G.SMART_NAV_INPUT_DIRECTION
+    if not directions or InCombat() then
+        return
+    end
+    local shown = {}
+    for _, bag in ipairs(list.containerButtons or {}) do
+        local x = bag:IsVisible() and bag:GetCenter()
+        if x then
+            shown[#shown + 1] = { button = bag, x = x }
+        end
+    end
+    table.sort(shown, function(a, b) return a.x < b.x end)
+    for i, entry in ipairs(shown) do
+        local left, right = shown[i - 1], shown[i + 1]
+        SetOverride(entry.button, directions.LEFT, left and left.button or entry.button)
+        SetOverride(entry.button, directions.RIGHT, right and right.button or entry.button)
+    end
+end
+
+-- The cursor on a bag button highlights the items in that bag, as the mouse over it does. (The
+-- list keeps the bag the mouse is over in mouseIsOverContainer.) Only Sorted's own fields change.
+local cursorBag
+local bagWatcher = CreateFrame("Frame", nil, f)
+bagWatcher:SetScript("OnUpdate", function()
+    local list = S.primaryItemList
+    if not list then
+        return
+    end
+    WrapBags(list)
+    local current = GP.IsEnabled() and GP.CurrentButton()
+    local bag = current and ZoneOf(current) == "bags" and current.containerID or nil
+    if bag ~= nil then
+        LinkBags(list)
+    end
+    if bag == cursorBag then
+        return
+    end
+    if bag ~= nil then
+        list.mouseIsOverContainer = bag
+    elseif list.mouseIsOverContainer == cursorBag then
+        list.mouseIsOverContainer = nil
+    end
+    cursorBag = bag
+    list:UpdateEntryButtonContainerHighlights()
+end)
+bagWatcher:SetScript("OnHide", function()
+    local list = S.primaryItemList
+    if cursorBag ~= nil and list and list.mouseIsOverContainer == cursorBag then
+        list.mouseIsOverContainer = nil
+    end
+    cursorBag = nil
+end)
 
 for name, func in pairs({ [CATEGORIES_BUTTON] = function() GP.SelectCategories() end,
                           [ITEMS_BUTTON] = function() GP.SelectItems() end }) do

@@ -51,6 +51,7 @@ for y = 1, rows do
 		b.iconShadow:Hide()
 
 		b:SetScript("OnClick", function(self, button)
+			if not self.icon then return end
 			SortedIconPicker.func(self.icon)
 			SortedIconPicker:Hide()
 		end)
@@ -59,8 +60,13 @@ for y = 1, rows do
 			self.iconShadow:Show()
 			self.iconShadow:SetDrawLayer("BACKGROUND")
 			self:SetFrameStrata("TOOLTIP")
-			self:GetNormalTexture():SetVertexColor(1, 1, 1, 1)
-			self:GetNormalTexture():SetTexCoord(0,1,0,1)
+			-- (an empty slot, reached by the controller's cursor, has no icon texture)
+			local tex = self:GetNormalTexture()
+			if tex then
+				tex:SetVertexColor(1, 1, 1, 1)
+				tex:SetTexCoord(0,1,0,1)
+			end
+			if not self.icon then return end
 			S.Tooltip.Schedule(function()
 				GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 				GameTooltip:ClearLines()
@@ -72,8 +78,11 @@ for y = 1, rows do
 			self:SetSize(buttonSize, buttonSize)
 			self.iconShadow:Hide()
 			self:SetFrameStrata("FULLSCREEN_DIALOG")
-			self:GetNormalTexture():SetVertexColor(0.9, 0.9, 0.9, 1)
-			self:GetNormalTexture():SetTexCoord(0.1,0.9,0.1,0.9)
+			local tex = self:GetNormalTexture()
+			if tex then
+				tex:SetVertexColor(0.9, 0.9, 0.9, 1)
+				tex:SetTexCoord(0.1,0.9,0.1,0.9)
+			end
 			S.Tooltip.Cancel()
 		end)
 		b:HookScript("OnMouseDown", function(self, button)
