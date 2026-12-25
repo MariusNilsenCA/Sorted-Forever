@@ -377,7 +377,7 @@ local equipLocs = {
     ["24_CLOAK"]       =      {INVTYPE_CLOAK,          Enum.InventoryType.IndexCloakType, 4},
     ["25_TABARD"]      =      {INVTYPE_TABARD,         Enum.InventoryType.IndexTabardType, 7},
 }
-if S.WoWVersion() < 4 then
+if S.Versioning.RelicSlot() then
     -- Add the Classic equip locations, for the slot next to the main hand
     equipLocs["04_RANGED"] = {INVTYPE_RANGED, {
                                 Enum.InventoryType.IndexRangedType,
@@ -386,7 +386,7 @@ if S.WoWVersion() < 4 then
                              }}
     equipLocs["05_AMMO"] =   {INVTYPE_AMMO,   Enum.InventoryType.IndexAmmoType}
     equipLocs["06_RELIC"] =  {INVTYPE_RELIC,  Enum.InventoryType.IndexRelicType, 16}
-elseif S.WoWVersion() < 5 then
+elseif S.Versioning.RangedSlot() then
     -- Add the Cataclysm equip locations, for the slot next to the main hand, not including ammo
     equipLocs["04_RANGED"] = {INVTYPE_RANGED, {
         Enum.InventoryType.IndexRangedType,
@@ -403,7 +403,7 @@ else
                              }}
 end
 -- Profession tools
-if S.WoWVersion() >= 10 then
+if S.Versioning.ProfessionTools() then
     equipLocs["30_PROFESSION_TOOL"] = {INVTYPE_PROFESSION_TOOL, Enum.InventoryType.IndexProfessionToolType}
     equipLocs["31_PROFESSION_GEAR"] = {INVTYPE_PROFESSION_GEAR, Enum.InventoryType.IndexProfessionGearType}
 end

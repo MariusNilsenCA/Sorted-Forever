@@ -224,17 +224,17 @@ function f.sideFrame:UpdateMinSize()
 end
 S.Utils.RunOnEvent(f.sideFrame, "MinSizeChanged", f.sideFrame.UpdateMinSize)
 
---[[if S.WoWVersion() >= 10 then
+--[[if S.Versioning.ReagentBag() then
     S.ReagentBagList = S.CreateItemList(f.sideFrame.content, "REAGENT_BAGS", "ContainerFrameItemButtonTemplate")
     table.insert(S.itemLists, S.ReagentBagList)
     for _, containerID in pairs(S.Utils.ContainersOfType("REAGENT_BAGS")) do
         S.ReagentBagList:AddContainerButton(containerID, true) -- reagent bag, make it grey
     end
 end]]
-if S.WoWVersion() > 1 then
+if S.Versioning.Currencies() then
     S.CurrencyList = S.CreateCurrencyList(f.sideFrame.content)
 end
-if not S.UseNewBank() then
+if not S.Versioning.ModernBank() then
     S.BankItemList = S.CreateItemList(f.sideFrame.content, "BANK", 400, "ContainerFrameItemButtonTemplate")
     table.insert(S.itemLists, S.BankItemList)
     for _, containerID in pairs(S.Utils.ContainersOfType("BANK")) do
@@ -242,11 +242,12 @@ if not S.UseNewBank() then
             S.BankItemList:AddContainerButton(containerID)
         end
     end
+    if S.Versioning.ReagentBank() then
+        S.ReagentItemList = S.CreateItemList(f.sideFrame.content, "REAGENT", 400, "ReagentBankItemButtonGenericTemplate")
+        table.insert(S.itemLists, S.ReagentItemList)
+    end
 end
-if S.WoWVersion() >= 6 and not S.UseNewBank() then
-    S.ReagentItemList = S.CreateItemList(f.sideFrame.content, "REAGENT", 400, "ReagentBankItemButtonGenericTemplate")
-    table.insert(S.itemLists, S.ReagentItemList)
-elseif S.WoWVersion() <= 3 then
+if S.Versioning.Keyring() then
     S.KeyringItemList = S.CreateItemList(f.sideFrame.content, "KEYRING", 400, "ContainerFrameItemButtonTemplate")
     table.insert(S.itemLists, S.KeyringItemList)
 end
@@ -481,35 +482,29 @@ end
 f.sideTabFrame = CreateFrame("FRAME", nil, f)
 f.sideTabFrame:SetFrameLevel(f:GetFrameLevel() - 10)
 -- Create the tabs
-if S.WoWVersion() == 1 then
-    CreateSideTab(f.sideTabFrame, S.Localize("TAB_BANK"), "BANK", S.BankItemList)
-    CreateSideTab(f.sideTabFrame, KEYRING, "KEYRING", S.KeyringItemList)
-    SelectSideTab(nil)
-    S.Utils.RunOnEvent(nil, "BankOpened", function()
-        SelectSideTab("BANK", true)
-    end)
-else
+if S.Versioning.Currencies() then
     CreateSideTab(f.sideTabFrame, S.Localize("TAB_CURRENCY"), "CURRENCY", S.CurrencyList)
-    if not S.UseNewBank() then
-        CreateSideTab(f.sideTabFrame, S.Localize("TAB_BANK"), "BANK", S.BankItemList)
-    end
-
-    if S.WoWVersion() >= 6 and not S.UseNewBank() then
-        CreateSideTab(f.sideTabFrame, S.Localize("TAB_REAGENTS"), "REAGENTS", S.ReagentItemList)
-    elseif S.WoWVersion() <= 3 then
-        CreateSideTab(f.sideTabFrame, KEYRING, "KEYRING", S.KeyringItemList)
-    end
-    SelectSideTab(nil)
-    S.Utils.RunOnEvent(nil, "BankOpened", function()
-        if S.UseNewBank() then
-            -- Make items go into the bank when right-clicked
-            BankFrame.BankPanel:Show()
-        end
-        SelectSideTab("BANK", true)
-    end)
 end
+if not S.Versioning.ModernBank() then
+    CreateSideTab(f.sideTabFrame, S.Localize("TAB_BANK"), "BANK", S.BankItemList)
+end
+
+if S.Versioning.ReagentBank() and not S.Versioning.ModernBank() then
+    CreateSideTab(f.sideTabFrame, S.Localize("TAB_REAGENTS"), "REAGENTS", S.ReagentItemList)
+end
+if S.Versioning.Keyring() then
+    CreateSideTab(f.sideTabFrame, KEYRING, "KEYRING", S.KeyringItemList)
+end
+SelectSideTab(nil)
+S.Utils.RunOnEvent(nil, "BankOpened", function()
+    if S.Versioning.ModernBank() then
+        -- Make items go into the bank when right-clicked
+        BankFrame.BankPanel:Show()
+    end
+    SelectSideTab("BANK", true)
+end)
 S.Utils.RunOnEvent(nil, "BankClosed", function()
-    if S.UseNewBank() then
+    if S.Versioning.ModernBank() then
         -- Make items go into the bank when right-clicked
         BankFrame.BankPanel:Hide()
     end
@@ -802,7 +797,7 @@ dropdown:SetScript("OnLeave", dropdown.OnLeave)
 dropdown:SetScript("OnMouseDown", dropdown.OnMouseDown)
 dropdown:SetScript("OnMouseUp", dropdown.OnMouseUp)
 
-if S.WoWVersion() >= 3 then
+if S.Versioning.EquipSets() then
     f.head.equipSetDropdown = CreateFrame("BUTTON", nil, f.head)
     dropdown = f.head.equipSetDropdown
     dropdown:SetPoint("TOPLEFT", f.head.characterSelectDropdown, "TOPRIGHT", 12, 0)

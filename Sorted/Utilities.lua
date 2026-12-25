@@ -5,9 +5,9 @@ local GetContainerItemLink = GetContainerItemLink
 if C_Container then
     GetContainerItemLink = C_Container.GetContainerItemLink
 end
-local GetItemInfoInstant, GetItemInfo, GetItemClassInfo, GetItemSubClassInfo, GetDetailedItemLevelInfo, IsEquippableItem = GetItemInfoInstant, GetItemInfo, GetItemClassInfo, GetItemSubClassInfo, GetDetailedItemLevelInfo, IsEquippableItem
+local GetItemInfoInstant, GetItemInfo, GetItemClassInfo, GetItemSubClassInfo, GetDetailedItemLevelInfo, IsEquippableItem, GetItemFamily = GetItemInfoInstant, GetItemInfo, GetItemClassInfo, GetItemSubClassInfo, GetDetailedItemLevelInfo, IsEquippableItem
 if C_Item then
-    GetItemInfoInstant, GetItemInfo, GetItemClassInfo, GetItemSubClassInfo, GetDetailedItemLevelInfo, IsEquippableItem = C_Item.GetItemInfoInstant, C_Item.GetItemInfo, C_Item.GetItemClassInfo, C_Item.GetItemSubClassInfo, C_Item.GetDetailedItemLevelInfo, C_Item.IsEquippableItem
+    GetItemInfoInstant, GetItemInfo, GetItemClassInfo, GetItemSubClassInfo, GetDetailedItemLevelInfo, IsEquippableItem, GetItemFamily = C_Item.GetItemInfoInstant, C_Item.GetItemInfo, C_Item.GetItemClassInfo, C_Item.GetItemSubClassInfo, C_Item.GetDetailedItemLevelInfo, C_Item.IsEquippableItem, C_Item.GetItemFamily
 end
 
 S.CONTAINER_TYPES = {}
@@ -54,17 +54,6 @@ function S.Utils.FetchNextPurchasableBankTabData(bankType)
     end
 end
 
--- S.WoWVersion() returns the major WoW version number, Classic: 1, TBC: 2, WotlK: 3, etc...
-local WoWMajorVersionNumber = tonumber(string.sub(GetBuildInfo(), 1, 2))
-function S.WoWVersion()
-    return WoWMajorVersionNumber
-end
-local useNewBank = true
-if NUM_BANKBAGSLOTS then useNewBank = false end
-function S.UseNewBank()
-    return useNewBank
-end
-
 -- Returns the number of bags that can be equipped
 function S.Utils.GetMaxNumBags()
     return NUM_BAG_SLOTS
@@ -88,7 +77,7 @@ function S.Utils.MaxBagSlots()
 end
 -- Constant. Size of the largest bank bag in WoW
 local MAX_BANK_SLOTS = MAX_BAG_SLOTS
-if S.UseNewBank() then
+if S.Versioning.ModernBank() then
     MAX_BANK_SLOTS = 98
 end
 function S.Utils.MaxBankSlots()
@@ -334,7 +323,7 @@ end
 local function CreateBlizzToggleButtons()
     local f = _G["ContainerFrame1"]
     f.SortedButton = CreateToggleButton(f)
-    if S.WoWVersion() <= 3 then
+    if S.WoWVersion() <= 3 and not S.Versioning.Forever() then
         _G["ContainerFrame1Name"]:Hide()
         f.SortedButton:SetPoint("TOPRIGHT", -26, -6)
     else
@@ -426,6 +415,18 @@ end
 
 function S.Utils.GetItemQualityName(quality)
     return _G["ITEM_QUALITY"..quality.."_DESC"]
+end
+
+
+-- Get name in Classic and Retail, or full name in Forever
+function S.Utils.GetFullName(unit)
+    if S.Versioning.Forever() then
+        first, last = UnitFullName(unit)
+        if last then
+            return first.." "..last
+        end
+    end
+    return UnitName(unit)
 end
 
 -- COLORS AND TEXT FORMATTING
@@ -955,15 +956,14 @@ for i = 1, NUM_BAG_SLOTS do
     containersOfType["CONTAINER"..i] = { i }
 end
 -- Include reagent bags post-Dragonflight
-if S.WoWVersion() >= 10 then
+if S.Versioning.ReagentBag() then
     containersOfType[S.CONTAINER_TYPES.REAGENT_BAGS] = {}
     for i = NUM_BAG_SLOTS + 1, NUM_BAG_SLOTS + NUM_REAGENTBAG_SLOTS do 
         table.insert(containersOfType[S.CONTAINER_TYPES.--[[REAGENT_]]BAGS], i) 
         table.insert(containersOfType[S.CONTAINER_TYPES.ALL], i) 
         containersOfType["CONTAINER"..i] = { i }
     end
-
-    if S.UseNewBank() then
+    if S.Versioning.ModernBank() then
         for i = Enum.BagIndex.CharacterBankTab_1, Enum.BagIndex.CharacterBankTab_6 do
             table.insert(containersOfType[S.CONTAINER_TYPES.BANK], i) 
             table.insert(containersOfType[S.CONTAINER_TYPES.ALL], i) 
@@ -976,14 +976,22 @@ if S.WoWVersion() >= 10 then
             containersOfType["CONTAINER"..i] = { i }
         end
     end
-
 else
-    for i = NUM_BAG_SLOTS + 1, NUM_BAG_SLOTS + NUM_BANKBAGSLOTS do 
-        table.insert(containersOfType[S.CONTAINER_TYPES.BANK], i) 
-        table.insert(containersOfType[S.CONTAINER_TYPES.ALL], i) 
-        containersOfType["CONTAINER"..i] = { i }
+    if S.Versioning.ModernBank() then
+        for i = Enum.BagIndex.CharacterBankTab_1, Enum.BagIndex.CharacterBankTab_6 do
+            table.insert(containersOfType[S.CONTAINER_TYPES.BANK], i) 
+            table.insert(containersOfType[S.CONTAINER_TYPES.ALL], i) 
+            containersOfType["CONTAINER"..i] = { i }
+        end
+    else
+        for i = NUM_BAG_SLOTS + 1, NUM_BAG_SLOTS + NUM_BANKBAGSLOTS do 
+            table.insert(containersOfType[S.CONTAINER_TYPES.BANK], i) 
+            table.insert(containersOfType[S.CONTAINER_TYPES.ALL], i) 
+            containersOfType["CONTAINER"..i] = { i }
+        end
     end
 end
+
 -- Include account bank post-TWW
 if S.WoWVersion() >= 11 then
     containersOfType[S.CONTAINER_TYPES.ACCOUNT] = {}
@@ -1010,18 +1018,18 @@ end
 local containerTypes = {
     [BACKPACK_CONTAINER] = "BAGS"
 }
-if not S.UseNewBank() then
+if not S.Versioning.ModernBank() then
     containerTypes[BANK_CONTAINER] = "BANK"
 end
-if S.WoWVersion() >= 10 then
-    for i = 1, NUM_BAG_SLOTS do 
-        containerTypes[i] = "BAGS"
-    end
+for i = 1, NUM_BAG_SLOTS do 
+    containerTypes[i] = "BAGS"
+end
+if S.Versioning.ReagentBag() then
     for i = NUM_BAG_SLOTS + 1, NUM_BAG_SLOTS + NUM_REAGENTBAG_SLOTS do 
         containerTypes[i] = "BAGS"
-        --containerTypes[i] = "REAGENT_BAGS"
+        containerTypes[i] = "REAGENT_BAGS"
     end
-    if S.UseNewBank() then
+    if S.Versioning.ModernBank() then
         for i = Enum.BagIndex.CharacterBankTab_1, Enum.BagIndex.CharacterBankTab_6 do
             containerTypes[i] = "BANK"
         end
@@ -1031,10 +1039,11 @@ if S.WoWVersion() >= 10 then
         end
     end
 else
-    for i = 1, NUM_BAG_SLOTS do 
-        containerTypes[i] = "BAGS"
-    end
-    if not S.UseNewBank() then
+    if S.Versioning.ModernBank() then
+        for i = Enum.BagIndex.CharacterBankTab_1, Enum.BagIndex.CharacterBankTab_6 do
+            containerTypes[i] = "BANK"
+        end
+    else
         for i = NUM_BAG_SLOTS + 1, NUM_BAG_SLOTS + NUM_BANKBAGSLOTS do 
             containerTypes[i] = "BANK"
         end
@@ -1047,7 +1056,7 @@ if S.WoWVersion() >= 11 then
 end
 if S.WoWVersion() < 4 then
     containerTypes[KEYRING_CONTAINER] = "KEYRING"
-elseif S.WoWVersion() >= 6 and not S.UseNewBank() then
+elseif S.WoWVersion() >= 6 and not S.Versioning.ModernBank() then
     containerTypes[REAGENTBANK_CONTAINER] = "REAGENT"
 end
 function S.Utils.GetContainerType(container)
@@ -1062,7 +1071,7 @@ function S.Utils.GetContainerMaxSlots(container)
     if container == REAGENTBANK_CONTAINER then
         return 98
     -- Post-11.2 bank
-    elseif S.UseNewBank() and container >= Enum.BagIndex.CharacterBankTab_1 and container <= Enum.BagIndex.CharacterBankTab_6 then
+    elseif S.Versioning.ModernBank() and container >= Enum.BagIndex.CharacterBankTab_1 and container <= Enum.BagIndex.CharacterBankTab_6 then
         return S.Utils.MaxBankSlots()
     -- Old bank
     elseif container == BANK_CONTAINER then
@@ -1097,7 +1106,7 @@ local function IsThereStillTrash()
     for k,bagID in pairs(S.Utils.ContainersOfType("BAGS")) do
         for slotID = 1,36 do
             local itemData = S.Data.GetItem(bagID, slotID)
-            if (S.Data.GetTrash(itemData) <= 1) and (not itemData.noValue) then
+            if (S.Data.GetTrash(itemData) <= 1) and (not itemData.hasNoValue) then
                 return true
             end
         end
@@ -1108,7 +1117,7 @@ local function SellTrash()
     for k,bagID in pairs(S.Utils.ContainersOfType("BAGS")) do
         for slotID = 1,36 do
             local itemData = S.Data.GetItem(bagID, slotID)
-            if (S.Data.GetTrash(itemData) <= 1) and (not itemData.noValue) then
+            if (S.Data.GetTrash(itemData) <= 1) and (not itemData.hasNoValue) then
                 UseContainerItem(bagID, slotID)
             end
         end

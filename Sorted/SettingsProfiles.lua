@@ -56,7 +56,7 @@ f.separator:SetPoint("RIGHT")
 f.separator:SetHeight(2)
 
 f.text1 = f:CreateFontString(nil, "OVERLAY", "SortedFont")
-f.text1:SetText(string.format(S.Localize("PROFILE_SELECTION_HEADER"), UnitName("player")))
+f.text1:SetText(string.format(S.Localize("PROFILE_SELECTION_HEADER"), S.Utils.GetFullName("player")))
 f.text1:SetTextColor(S.Utils.GetButtonTextColor():GetRGB())
 f.text1:SetTextScale(1.5)
 f.text1:SetPoint("TOP", 0, -76)
@@ -89,7 +89,7 @@ f.dropdown.nameString:SetPoint("TOPLEFT", 0, -6)
 f.dropdown.button.text:SetText(S.Localize("PROFILE_SELECTION_CHOOSE"))
 
 --[[f.text2 = f:CreateFontString(nil, "OVERLAY", "SortedFont")
-f.text2:SetText(string.format(S.Localize("PROFILE_SELECTION_CHOOSE_EXISTING"), UnitName("player")))
+f.text2:SetText(string.format(S.Localize("PROFILE_SELECTION_CHOOSE_EXISTING"), S.Utils.GetFullName("player")))
 f.text2:SetTextColor(S.Utils.GetButtonTextColor():GetRGB())
 f.text2:SetTextScale(1.2)
 f.text2:SetPoint("TOPLEFT", 32, -110)
@@ -121,7 +121,7 @@ end)]]
 
 
 f.text3 = f:CreateFontString(nil, "OVERLAY", "SortedFont")
-f.text3:SetText(string.format(S.Localize("PROFILE_SELECTION_NEW"), UnitName("player")))
+f.text3:SetText(string.format(S.Localize("PROFILE_SELECTION_NEW"), S.Utils.GetFullName("player")))
 f.text3:SetTextColor(S.Utils.GetButtonTextColor():GetRGB())
 f.text3:SetTextScale(1.2)
 f.text3:SetPoint("TOPLEFT", 32, -190)
@@ -138,7 +138,7 @@ for k,v in pairs(f.editBox.border.parts) do
     v:SetVertexColor(0.8, 0.8, 0.8)
 end
 f.editBox:SetScript("OnShow", function(self)
-    self:SetText(UnitName("player").." ("..GetRealmName()..")")
+    self:SetText(S.Utils.GetFullName("player").." ("..GetRealmName()..")")
 end)
 
 local function CreateButtonOnClick(self)

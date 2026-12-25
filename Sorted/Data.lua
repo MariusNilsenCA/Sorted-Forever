@@ -155,7 +155,7 @@ local function InitialiseData()
     sortedData[playerGUID].recentlyUnequippedItems = {}
 
     -- Update to 11.2.0
-    if S.UseNewBank() then
+    if S.Versioning.ModernBank() then
         for GUID, data in pairs(sortedData) do
             if not data.useNewBank then
                 data.useNewBank = true
@@ -174,13 +174,13 @@ end
 local function UpdatePlayerData()
     local playerData = sortedData[playerGUID]
     playerData.lastLogged = time()
-    playerData.name = UnitName("player")
+    playerData.name = S.Utils.GetFullName("player")
     playerData.level = UnitLevel("player")
     _, _, playerData.race = UnitRace("player")
     playerData.faction = UnitFactionGroup("player")
     playerData.realm = GetRealmName()
     _, playerData.class = UnitClass("player")
-    if S.WoWVersion() >= 6 and not S.UseNewBank() and not IsReagentBankUnlocked() then
+    if S.Versioning.ReagentBank() and not S.Versioning.ModernBank() and not IsReagentBankUnlocked() then
         playerData.reagentNotUnlocked = true
     else
         playerData.reagentNotUnlocked = nil
@@ -190,7 +190,7 @@ end
 local updatedCurrencies = {} -- Keep track of which currencies have been updated so far this session
 -- Sorted updates each currency once per session (in case of changes) and then only updates the quantities after
 local function UpdateCurrencies()
-    if S.WoWVersion() > 1 then
+    if S.Versioning.Currencies() then
         local i = 1
         local headingInfo
         local currenciesTable = GetData(playerGUID).currencies
@@ -363,7 +363,7 @@ function S.Data.ResetRecentlyUnequippedItems()
 end
 
 local function UpdateEquipmentSets()
-    if S.WoWVersion() >= 3 then
+    if S.Versioning.EquipSets() then
         local data = GetData(playerGUID)
         for id, _ in pairs(data.equipSets) do
             data.equipSets[id].deleted = true
@@ -389,12 +389,12 @@ local function UpdateEquipmentSets()
             local itemLocations = C_EquipmentSet.GetItemLocations(id)
             if itemLocations then
                 for _, location in pairs(itemLocations) do
-                    local player, bank, bags, voidStorage, slot, bag
-                    if S.WoWVersion() == 3 then
+                    local player, bank, bags, slot, bag
+                    if EquipmentManager_UnpackLocation then
                         player, bank, bags, slot, bag = EquipmentManager_UnpackLocation(location)
                     else
                         locationData = EquipmentManager_GetLocationData(location)
-                        player, bank, bags, voidStorage, slot, bag = locationData.player, locationData.bank, locationData.bags, locationData.slot, locationData.bag
+                        player, bank, bags, slot, bag = locationData.isPlayer, locationData.isBank, locationData.isBags, locationData.slot, locationData.bag
                     end
                     if (bags or bank) and bag ~= nil then
                         table.insert(data.equipSets[id].locations, {
@@ -447,7 +447,7 @@ local function UpdateBagContents(container)
             end
         end
         -- Container buttons
-        if not S.UseNewBank() then
+        if not S.Versioning.ModernBank() then
             for slotID = 1, NUM_BANKBAGSLOTS do
                 S.Data.UpdateItem(-4, slotID)
             end
@@ -455,7 +455,7 @@ local function UpdateBagContents(container)
     end
 
     -- Reagent bank
-    if S.WoWVersion() >= 6 and not S.UseNewBank() and S.IsBankOpened() and IsReagentBankUnlocked() then
+    if S.Versioning.ReagentBank() and not S.Versioning.ModernBank() and S.IsBankOpened() and IsReagentBankUnlocked() then
         GetData(playerGUID).reagentNotUnlocked = nil
         if not container or REAGENTBANK_CONTAINER == container then
             for slotID = 1, S.Utils.MaxBankSlots() do
@@ -465,7 +465,7 @@ local function UpdateBagContents(container)
     end
 
     -- Account bank
-    if S.WoWVersion() >= 11 and S.IsBankOpened() and C_PlayerInfo.HasAccountInventoryLock() then
+    if S.Versioning.Warbands() and S.IsBankOpened() and C_PlayerInfo.HasAccountInventoryLock() then
         for k, bagID in pairs(S.Utils.ContainersOfType("ACCOUNT")) do
             if not container or bagID == container then
                 for slotID = 1, S.Utils.MaxBankSlots() do
@@ -476,7 +476,7 @@ local function UpdateBagContents(container)
     end
 
     -- Keyring
-    if S.WoWVersion() <= 3 then
+    if S.Versioning.Keyring() then
         if not container or KEYRING_CONTAINER == container then
             for slotID = 1,32 do
                 S.Data.UpdateItem(KEYRING_CONTAINER, slotID)
@@ -497,7 +497,7 @@ local function UpdateBagContents(container)
 
             local itemName, _, itemRarity
             --New bank
-            if S.UseNewBank() and bagID >= Enum.BagIndex.CharacterBankTab_1 and bagID <= Enum.BagIndex.CharacterBankTab_6 then
+            if S.Versioning.ModernBank() and bagID >= Enum.BagIndex.CharacterBankTab_1 and bagID <= Enum.BagIndex.CharacterBankTab_6 then
                 if S.GetData().containerNumSlots[bagID] and S.GetData().containerNumSlots[bagID].numSlots > 0 then
                     itemName, itemRarity = S.GetData().bankTabData[bagID - Enum.BagIndex.CharacterBankTab_1 + 1].name, 1
                 else
@@ -591,7 +591,7 @@ function S.Data.UpdateColumn(columnKey)
         end
     end
     -- Reagent bank
-    if S.WoWVersion() >= 6 then
+    if S.Versioning.ReagentBank() then
         if not container or REAGENTBANK_CONTAINER == container then
             for slotID = 1, 98 do
                 UpdateItemColumn(REAGENTBANK_CONTAINER, slotID, columnKey)
@@ -599,7 +599,7 @@ function S.Data.UpdateColumn(columnKey)
         end
     end
     -- Account bank
-    if S.WoWVersion() >= 11 then
+    if S.Versioning.Warbands() then
         for k, bagID in pairs(S.Utils.ContainersOfType("ACCOUNT")) do 
             if not container or bagID == container then
                 for slotID = 1, 98 do
@@ -609,7 +609,7 @@ function S.Data.UpdateColumn(columnKey)
         end
     end
     -- Keyring
-    if S.WoWVersion() <= 3 then
+    if S.Versioning.Keyring() then
         if not container or KEYRING_CONTAINER == container then
             for slotID = 1,32 do
                 UpdateItemColumn(KEYRING_CONTAINER, slotID, columnKey)
@@ -660,7 +660,7 @@ local function OnDataAvailable(bag, slot, inventory, guild, void)
         self.count = 1
     else
         self = S.Data.GetItem(bag, slot, playerGUID)
-        if S.WoWVersion() >= 4 or bag ~= KEYRING_CONTAINER then
+        if (not S.Versioning.Keyring() or S.Versioning.Forever()) or bag ~= KEYRING_CONTAINER then
             if useNewContainerAPI then
                 local t = GetContainerItemInfo(bag, slot)
                 if t then
@@ -787,12 +787,12 @@ local function OnDataAvailable(bag, slot, inventory, guild, void)
                 end
             else
                 self.speciesName, self.speciesID, self.cageName = nil, nil, nil
-                if S.WoWVersion() >= 5 then
+                if S.Versioning.BattlePets() then
                     _, _, _, _, _, _, _, _, _, _, _, _, self.speciesID = C_PetJournal.GetPetInfoByItemID(self.itemID)
                 end
 
                 -- Mythic Keystones
-                if S.WoWVersion() >= 7 and self.itemID and C_Item.IsItemKeystoneByID(self.itemID) then -- Mythic Keystone
+                if S.Versioning.MythicKeystones() and self.itemID and C_Item.IsItemKeystoneByID(self.itemID) then -- Mythic Keystone
                     self.minLevel = 80
                     self.value = 0
                     self.classID = Enum.ItemClass.Miscellaneous
@@ -873,7 +873,7 @@ local function OnDataAvailable(bag, slot, inventory, guild, void)
                     self.bound = C_Item.IsBound(item)
 
                     -- Warbinding
-                    if S.WoWVersion() >= 11 then
+                    if S.Versioning.Warbands() then
                         if self.bindType == 2 then -- Bind on equip
                             self.accountBound = C_Item.IsBoundToAccountUntilEquip(item)
                         else
@@ -1239,6 +1239,9 @@ end
 -- ITEM DATA FUNCTIONS
 -- Takes itemData and return a number, 0 for grey, 1 for manually marked trash, 2 for not-grey or marked not-trash
 function S.Data.GetTrash(itemData)
+    if itemData.hasNoValue then 
+        return 2
+    end
     local data = GetData()
     if not data.trashItems then
         data.trashItems = {}
@@ -1427,10 +1430,10 @@ end)
 
 local function BankFrameOpenedDelayed()
     if bankOpen then
-        if S.WoWVersion() >= 11 then
-            if S.UseNewBank() then
-                S.Data.UpdateBankTabs()
-            end
+        if S.Versioning.ModernBank() then
+            S.Data.UpdateBankTabs()
+        end
+        if S.Versioning.Warbands() then
             S.Data.UpdateAccountBankTabs()
         end
         UpdateBagContents()
@@ -1446,20 +1449,20 @@ eventHandlerFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 --eventHandlerFrame:RegisterEvent("BAG_UPDATE_DELAYED") - Blizz broke this in WotLK. Good job Blizz.
 eventHandlerFrame:RegisterEvent("BANKFRAME_OPENED")
 eventHandlerFrame:RegisterEvent("BANKFRAME_CLOSED")
-if S.WoWVersion() >= 11 then
+if S.Versioning.ModernBank() then
     eventHandlerFrame:RegisterEvent("BANK_TAB_SETTINGS_UPDATED")
 end
 eventHandlerFrame:RegisterEvent("GUILDBANK_UPDATE_TABS")
 eventHandlerFrame:RegisterEvent("GUILDBANKBAGSLOTS_CHANGED")
-if S.WoWVersion() >= 3 then
+if S.Versioning.EquipSets() then
     eventHandlerFrame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 end
-if S.WoWVersion() >= 6 and not S.UseNewBank() then
+if S.Versioning.ReagentBank() and not S.Versioning.ModernBank() then
     eventHandlerFrame:RegisterEvent("REAGENTBANK_PURCHASED")
 end
 eventHandlerFrame:RegisterEvent("PLAYER_GUILD_UPDATE")
 eventHandlerFrame:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
-if not S.UseNewBank() then
+if S.Versioning.VoidStorage() then
     eventHandlerFrame:RegisterEvent("VOID_STORAGE_CONTENTS_UPDATE")
     eventHandlerFrame:RegisterEvent("VOID_TRANSFER_DONE")
 end
@@ -1478,7 +1481,7 @@ eventHandlerFrame:SetScript("OnEvent", function(self, event, param1, param2, par
         local toDelete = {}
         for GUID, v in pairs(sortedData) do
             if GUID ~= playerGUID then
-                if ((v.lastLogged and time() - v.lastLogged > 2678400) or (v.name == UnitName("player") and v.realm == GetRealmName())) then
+                if ((v.lastLogged and time() - v.lastLogged > 2678400) or (v.name == S.Utils.GetFullName("player") and v.realm == GetRealmName())) then
                     table.insert(toDelete, GUID)
                 end
             end
@@ -1524,7 +1527,7 @@ eventHandlerFrame:SetScript("OnEvent", function(self, event, param1, param2, par
         bankOpen = false
         S.Utils.TriggerEvent("BankClosed")
     elseif event == "BANK_TAB_SETTINGS_UPDATED" then
-        if S.UseNewBank() then
+        if S.Versioning.ModernBank() then
             S.Data.UpdateBankTabs()
         end
         S.Data.UpdateAccountBankTabs()

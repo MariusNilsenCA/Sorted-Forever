@@ -1641,9 +1641,9 @@ local function SmoothScrollFrame_OnUpdate(self)
         local _, max = self:GetMinMaxValues()
         -- Allow scrolling a bit past the end of the list
         if smoothTarget > max then
-            smoothTarget = max + math.pow((smoothTarget - max) * smoothingAmount * 0.4, 0.3)
+            smoothTarget = max + math.pow((smoothTarget - max) * smoothingAmount * 0.05, 0.3)
         elseif smoothTarget < 0 then
-            smoothTarget = -math.pow(math.abs(smoothTarget) * smoothingAmount * 0.4, 0.3)
+            smoothTarget = -math.pow(math.abs(smoothTarget) * smoothingAmount * 0.05, 0.3)
         end
 
         local distance = smoothTarget - self.smoothStart
