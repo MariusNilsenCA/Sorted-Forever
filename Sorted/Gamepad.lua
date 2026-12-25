@@ -579,6 +579,31 @@ local boundButton, boundAction
 local MORE_BUTTON = "SortedGamepadMoreActionsButton"
 local USE_BUTTON = "SortedGamepadUseButton"
 local USE_ACTION = "CLICK " .. USE_BUTTON .. ":RightButton"
+
+-- On a bag button in the footer, X empties that bag into the others (as a right-click does)
+local EMPTY_BAG_BUTTON = "SortedGamepadEmptyBagButton"
+local EMPTY_BAG_ACTION = "CLICK " .. EMPTY_BAG_BUTTON .. ":LeftButton"
+local function IsBagButton(button)
+    for _, bag in ipairs(S.primaryItemList and S.primaryItemList.containerButtons or {}) do
+        if bag == button then
+            return true
+        end
+    end
+    return false
+end
+do
+    local button = CreateFrame("Button", EMPTY_BAG_BUTTON, UIParent)
+    button:SetSize(1, 1)
+    button:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 10, -10) -- off screen
+    button:EnableMouse(false)
+    button:RegisterForClicks("AnyUp")
+    button:SetScript("OnClick", function()
+        local current = GP.CurrentButton()
+        if IsBagButton(current) and current.containerID and not InCombat() then
+            S.Utils.EmptyBag(current.containerID)
+        end
+    end)
+end
 local moreActionsButton -- created below: Y clicks it to open the item's menu
 
 -- Windows in which a right-click on a bag item does something other than use it
@@ -699,6 +724,9 @@ local function UseTarget()
     if GP.IsColumnHeading(button) and button:IsVisible() then
         return button
     end
+    if IsBagButton(button) and button:IsVisible() and S.IsPlayingCharacterSelected() then
+        return button
+    end
 end
 
 -- Whether the button is one of the column headings above a list (Y opens their menu)
@@ -723,6 +751,9 @@ local function Bind(button)
         end
         SetOverrideBindingClick(binder, true, FACE_LEFT, USE_BUTTON, "RightButton")
         boundAction = USE_ACTION
+    elseif IsBagButton(button) then
+        SetOverrideBindingClick(binder, true, FACE_LEFT, EMPTY_BAG_BUTTON, "LeftButton")
+        boundAction = EMPTY_BAG_ACTION
     end
     SetOverrideBindingClick(binder, true, FACE_TOP, MORE_BUTTON, "LeftButton")
     boundButton = button
@@ -960,12 +991,87 @@ local function ItemOf(button)
     return bag, slot, info
 end
 
+-- Replacing an equipped bag with a bag from the bags (Y menu on the new bag): the old bag is
+-- emptied into the others, the new bag goes into its slot, and the old bag into a free slot.
+local function FindItemByGUID(guid)
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            local location = ItemLocation:CreateFromBagAndSlot(bag, slot)
+            if location:IsValid() and C_Item.GetItemGUID(location) == guid then
+                return bag, slot
+            end
+        end
+    end
+end
+function GP.ReplaceBag(guid, container)
+    if InCombat() or GetCursorInfo() then
+        return
+    end
+    local inventoryID = C_Container.ContainerIDToInventoryID(container)
+    if GetInventoryItemID("player", inventoryID) then
+        S.Utils.EmptyBag(container)
+    end
+    After(0.4, function()
+        if InCombat() or GetCursorInfo() then
+            return
+        end
+        local size = GetInventoryItemID("player", inventoryID) and C_Container.GetContainerNumSlots(container) or 0
+        for slot = 1, size do
+            if C_Container.GetContainerItemInfo(container, slot) then
+                UIErrorsFrame:AddExternalErrorMessage(S.Localize("WARNING_BAG_COULDNT_EMPTY"))
+                return -- no room for the old bag's items
+            end
+        end
+        local bag, slot = FindItemByGUID(guid)
+        if not bag then
+            return
+        end
+        C_Container.PickupContainerItem(bag, slot)
+        PickupInventoryItem(inventoryID)
+        After(0.2, GP.DropCursorItemInBags)
+    end)
+end
+local function ReplaceBagActions(bag, slot, info, actions)
+    local itemID = info.itemID
+    local equipLoc = itemID and select(4, C_Item.GetItemInfoInstant(itemID))
+    if info.isLocked or not (equipLoc == "INVTYPE_BAG" or equipLoc == "INVTYPE_QUIVER") then
+        return
+    end
+    local location = ItemLocation:CreateFromBagAndSlot(bag, slot)
+    local guid = location:IsValid() and C_Item.GetItemGUID(location)
+    if not guid then
+        return
+    end
+    -- Every equipped bag slot, in a submenu. (A new bag lying in the bag it replaces is moved
+    -- out with the rest, and found again by its GUID.)
+    local choices = {}
+    for container = 1, NUM_BAG_SLOTS or 4 do
+        local equipped = GetInventoryItemID("player", C_Container.ContainerIDToInventoryID(container))
+        local name = equipped and C_Item.GetItemNameByID(equipped)
+        table.insert(choices, {
+            label = container .. ". " .. (name or "Empty bag slot"),
+            func = function()
+                GP.ReplaceBag(guid, container)
+            end,
+        })
+    end
+    table.insert(actions, {
+        label = "Replace bag  >",
+        func = function()
+            After(0, function()
+                GP.ShowActionsMenu(GP.menuButton, choices)
+            end)
+        end,
+    })
+end
+
 function GP.ItemActions(button)
     local bag, slot, info = ItemOf(button)
     if not bag then
         return {}
     end
     local actions = {}
+    ReplaceBagActions(bag, slot, info, actions)
     local itemID = info.itemID
     if itemID and GP.CanBindItems() and C_Item and C_Item.IsUsableItem
         and C_Item.IsUsableItem(itemID) and not GetCursorInfo() then
@@ -1554,10 +1660,15 @@ function GP.OpenItemMenu()
         GP.OpenHeadingMenu(button)
         return
     end
-    local actions = GP.ItemActions(button)
-    if #actions == 0 then
+    GP.ShowActionsMenu(button, GP.ItemActions(button))
+end
+
+-- Shows the menu with these actions next to the button (also the item menu's submenus)
+function GP.ShowActionsMenu(button, actions)
+    if InCombat() or not button or #actions == 0 then
         return
     end
+    GP.menuButton = button
     itemMenu = itemMenu or CreateItemMenu()
     local menu = itemMenu
     if menu:IsShown() then
@@ -2139,6 +2250,24 @@ function GP.ToggleBagFilter(list, bag)
         list:ScrollToTop()
     end
 end
+-- The item on the cursor goes into the first free slot of the bags (the old bag after a swap)
+function GP.DropCursorItemInBags()
+    if not CursorHasItem() or InCombat() then
+        return
+    end
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        local slots = C_Container.GetContainerNumSlots(bag) or 0
+        for slot = 1, slots do
+            if not C_Container.GetContainerItemInfo(bag, slot) then
+                C_Container.PickupContainerItem(bag, slot)
+                if not CursorHasItem() then
+                    return
+                end
+            end
+        end
+    end
+end
+
 local function WrapBags(list)
     for _, bag in ipairs(list.containerButtons or {}) do
         if not wrappedBags[bag] then
@@ -2149,7 +2278,12 @@ local function WrapBags(list)
                 if button == "LeftButton" and GP.IsCursorOn(self) and not CursorHasItem() then
                     GP.ToggleBagFilter(list, self.containerID)
                 elseif original then
+                    local placing = button == "LeftButton" and GP.IsCursorOn(self) and CursorHasItem()
                     original(self, button, down)
+                    if placing then
+                        -- The new bag went in; the old one is on the cursor now: into a free slot
+                        After(0.2, GP.DropCursorItemInBags)
+                    end
                 end
             end)
         end
@@ -2201,6 +2335,7 @@ bagWatcher:SetScript("OnUpdate", function()
     if bag == cursorBag then
         return
     end
+    ScheduleUseBinding() -- X empties the bag under the cursor
     if bag ~= nil then
         list.mouseIsOverContainer = bag
     elseif list.mouseIsOverContainer == cursorBag then
