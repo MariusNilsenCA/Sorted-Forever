@@ -737,8 +737,8 @@ local CATEGORIES_BUTTON, ITEMS_BUTTON = "SortedGamepadCategoriesButton", "Sorted
 local CLEANUP_BUTTON, CLEANUP_KEY = "SortedGamepadCleanupButton", "PADRSTICK"
 local CLEANUP_HOLD = 0.6 -- seconds the right stick is held down before the bags are cleaned up
 
--- Holding the right stick down cleans up the bags (the game's bag sort, as the default bags'
--- Clean Up button). A short press does nothing.
+-- Pressing the right stick turns Combine Stacks on or off. Holding it down cleans up the bags
+-- (the game's bag sort, as the default bags' Clean Up button) instead.
 do
     local button = CreateFrame("Button", CLEANUP_BUTTON, UIParent)
     button:SetSize(1, 1)
@@ -750,6 +750,12 @@ do
         if timer then
             timer:Cancel()
             timer = nil
+            if not down then
+                -- Let go before the hold time: a press
+                local on = S.Settings.Get("combineStacks") == 1
+                S.Settings.Set("combineStacks", on and 0 or 1)
+                PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+            end
         end
         if down then
             timer = C_Timer.NewTimer(CLEANUP_HOLD, function()
@@ -2325,7 +2331,7 @@ local function CreateLegend()
         { FACE_RIGHT, _G.FRAME_ACTION_CLOSE or CLOSE or "Close" },
         { SHOULDER_LEFT, "Previous section" },
         { SHOULDER_RIGHT, "Next section" },
-        { CLEANUP_KEY, "Hold: Clean up bags" },
+        { CLEANUP_KEY, "Combine stacks (hold: Clean up bags)" },
     }
     local previous
     for _, prompt in ipairs(prompts) do
