@@ -745,8 +745,49 @@ do
     button:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 10, -10) -- off screen
     button:EnableMouse(false)
     button:RegisterForClicks("AnyDown", "AnyUp")
+
+    -- A bar that fills while the stick is held, under the bag window (shown after a moment, so a
+    -- press doesn't flash it)
+    local SHOW_AFTER = 0.12
+    local bar = CreateFrame("StatusBar", nil, S.primaryFrame)
+    bar:SetSize(220, 14)
+    bar:SetPoint("BOTTOM", S.primaryFrame, "BOTTOM", 0, 40)
+    bar:SetFrameStrata("DIALOG")
+    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar:SetStatusBarColor(1, 0.82, 0)
+    bar:SetMinMaxValues(0, 1)
+    local back = bar:CreateTexture(nil, "BACKGROUND")
+    back:SetPoint("TOPLEFT", -2, 2)
+    back:SetPoint("BOTTOMRIGHT", 2, -2)
+    back:SetColorTexture(0, 0, 0, 0.75)
+    local label = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    label:SetPoint("CENTER")
+    label:SetText("Hold to clean up bags")
+    bar:Hide()
+    local heldSince
+    local ticker = CreateFrame("Frame", nil, UIParent)
+    ticker:Hide()
+    ticker:SetScript("OnUpdate", function()
+        local held = heldSince and GetTime() - heldSince
+        if not held then
+            ticker:Hide()
+            bar:Hide()
+            return
+        end
+        if held >= SHOW_AFTER then
+            bar:SetValue(math.min(1, (held - SHOW_AFTER) / (CLEANUP_HOLD - SHOW_AFTER)))
+            bar:Show()
+        end
+    end)
+    local function StopBar()
+        heldSince = nil
+        bar:Hide()
+        ticker:Hide()
+    end
+
     local timer
     button:SetScript("OnClick", function(_, _, down)
+        StopBar()
         if timer then
             timer:Cancel()
             timer = nil
@@ -758,8 +799,12 @@ do
             end
         end
         if down then
+            heldSince = GetTime()
+            bar:SetValue(0)
+            ticker:Show()
             timer = C_Timer.NewTimer(CLEANUP_HOLD, function()
                 timer = nil
+                StopBar()
                 if InCombat() or not S.primaryFrame:IsVisible() then
                     return
                 end
