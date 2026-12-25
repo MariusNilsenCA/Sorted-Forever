@@ -766,13 +766,21 @@ do
     bar:Hide()
     -- A ring that fills around the right stick's icon in the legend (GP.cleanupIcon, set when the
     -- legend is made); without the legend the bar above shows instead
-    local ring
+    local RING_TEXTURE = "Interface\\AddOns\\Sorted\\Textures\\Gamepad-HoldRing"
+    local ring, ringTrack
     local function Ring()
         local icon = GP.cleanupIcon
         if not icon then
             return nil
         end
         if not ring then
+            -- The empty ring (its border), shown while the stick is held; the gold fills it in
+            ringTrack = icon:CreateTexture(nil, "OVERLAY")
+            ringTrack:SetTexture(RING_TEXTURE)
+            ringTrack:SetSize(32, 32)
+            ringTrack:SetPoint("CENTER", icon, "CENTER")
+            ringTrack:SetVertexColor(0.25, 0.25, 0.25, 0.9)
+            ringTrack:Hide()
             ring = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
             ring:SetSize(32, 32)
             ring:SetPoint("CENTER", icon, "CENTER")
@@ -782,8 +790,8 @@ do
             ring:SetDrawEdge(false)
             ring:SetReverse(true)
             ring:SetUseCircularEdge(true)
-            ring:SetSwipeTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
-            ring:SetSwipeColor(1, 0.82, 0, 0.7)
+            ring:SetSwipeTexture(RING_TEXTURE)
+            ring:SetSwipeColor(1, 0.82, 0, 1)
         end
         return ring
     end
@@ -804,6 +812,7 @@ do
             if r and GP.cleanupIcon:IsVisible() then
                 if not ringStarted then
                     ringStarted = true
+                    ringTrack:Show()
                     r:SetCooldown(heldSince + SHOW_AFTER, CLEANUP_HOLD - SHOW_AFTER)
                 end
             else
@@ -816,6 +825,7 @@ do
         heldSince = nil
         if ring then
             ring:Clear()
+            ringTrack:Hide()
         end
         ringStarted = false
         bar:Hide()
