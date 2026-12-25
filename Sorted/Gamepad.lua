@@ -764,6 +764,31 @@ do
     label:SetPoint("CENTER")
     label:SetText("Hold to clean up bags")
     bar:Hide()
+    -- A ring that fills around the right stick's icon in the legend (GP.cleanupIcon, set when the
+    -- legend is made); without the legend the bar above shows instead
+    local ring
+    local function Ring()
+        local icon = GP.cleanupIcon
+        if not icon then
+            return nil
+        end
+        if not ring then
+            ring = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
+            ring:SetSize(32, 32)
+            ring:SetPoint("CENTER", icon, "CENTER")
+            ring:SetFrameLevel(icon:GetFrameLevel() + 5)
+            ring:SetHideCountdownNumbers(true)
+            ring:SetDrawBling(false)
+            ring:SetDrawEdge(false)
+            ring:SetReverse(true)
+            ring:SetUseCircularEdge(true)
+            ring:SetSwipeTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
+            ring:SetSwipeColor(1, 0.82, 0, 0.7)
+        end
+        return ring
+    end
+    local ringStarted = false
+
     local heldSince
     local ticker = CreateFrame("Frame", nil, UIParent)
     ticker:Hide()
@@ -775,12 +800,24 @@ do
             return
         end
         if held >= SHOW_AFTER then
-            bar:SetValue(math.min(1, (held - SHOW_AFTER) / (CLEANUP_HOLD - SHOW_AFTER)))
-            bar:Show()
+            local r = Ring()
+            if r and GP.cleanupIcon:IsVisible() then
+                if not ringStarted then
+                    ringStarted = true
+                    r:SetCooldown(heldSince + SHOW_AFTER, CLEANUP_HOLD - SHOW_AFTER)
+                end
+            else
+                bar:SetValue(math.min(1, (held - SHOW_AFTER) / (CLEANUP_HOLD - SHOW_AFTER)))
+                bar:Show()
+            end
         end
     end)
     local function StopBar()
         heldSince = nil
+        if ring then
+            ring:Clear()
+        end
+        ringStarted = false
         bar:Hide()
         ticker:Hide()
     end
@@ -2391,6 +2428,9 @@ local function CreateLegend()
             icon:SetPoint("LEFT")
         end
         pcall(icon.SetInputKey, icon, prompt[1])
+        if prompt[1] == CLEANUP_KEY then
+            GP.cleanupIcon = icon
+        end
         local label = legend:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         label:SetPoint("LEFT", icon, "RIGHT", 3, 0)
         label:SetText(prompt[2])
