@@ -734,6 +734,38 @@ end
 local shoulderBinder = CreateFrame("Frame")
 local shoulderBound = false
 local CATEGORIES_BUTTON, ITEMS_BUTTON = "SortedGamepadCategoriesButton", "SortedGamepadItemsButton"
+local CLEANUP_BUTTON, CLEANUP_KEY = "SortedGamepadCleanupButton", "PADRSTICK"
+local CLEANUP_HOLD = 0.6 -- seconds the right stick is held down before the bags are cleaned up
+
+-- Holding the right stick down cleans up the bags (the game's bag sort, as the default bags'
+-- Clean Up button). A short press does nothing.
+do
+    local button = CreateFrame("Button", CLEANUP_BUTTON, UIParent)
+    button:SetSize(1, 1)
+    button:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 10, -10) -- off screen
+    button:EnableMouse(false)
+    button:RegisterForClicks("AnyDown", "AnyUp")
+    local timer
+    button:SetScript("OnClick", function(_, _, down)
+        if timer then
+            timer:Cancel()
+            timer = nil
+        end
+        if down then
+            timer = C_Timer.NewTimer(CLEANUP_HOLD, function()
+                timer = nil
+                if InCombat() or not S.primaryFrame:IsVisible() then
+                    return
+                end
+                local sort = (C_Container and C_Container.SortBags) or _G.SortBags
+                if sort then
+                    sort()
+                    PlaySound(SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 or 140585)
+                end
+            end)
+        end
+    end)
+end
 
 local function ShoulderWanted()
     if not GP.IsEnabled() then
@@ -750,6 +782,7 @@ local function BindShoulders(want)
     if want then
         SetOverrideBindingClick(shoulderBinder, true, SHOULDER_RIGHT, CATEGORIES_BUTTON, "LeftButton")
         SetOverrideBindingClick(shoulderBinder, true, SHOULDER_LEFT, ITEMS_BUTTON, "LeftButton")
+        SetOverrideBindingClick(shoulderBinder, true, CLEANUP_KEY, CLEANUP_BUTTON, "LeftButton")
         shoulderBound = true
     end
 end
@@ -781,7 +814,8 @@ local function Reclaim()
         return
     end
     if shoulderBound and (GetBindingAction(SHOULDER_RIGHT, true) ~= "CLICK " .. CATEGORIES_BUTTON .. ":LeftButton"
-        or GetBindingAction(SHOULDER_LEFT, true) ~= "CLICK " .. ITEMS_BUTTON .. ":LeftButton") then
+        or GetBindingAction(SHOULDER_LEFT, true) ~= "CLICK " .. ITEMS_BUTTON .. ":LeftButton"
+        or GetBindingAction(CLEANUP_KEY, true) ~= "CLICK " .. CLEANUP_BUTTON .. ":LeftButton") then
         BindShoulders(true)
     end
     if not boundButton then
@@ -794,7 +828,7 @@ local function Reclaim()
 end
 local function OnOverrideBinding(owner, _, key)
     local ours = ((key == FACE_LEFT and boundAction) or (key == FACE_TOP and boundButton))
-        or ((key == SHOULDER_LEFT or key == SHOULDER_RIGHT) and shoulderBound)
+        or ((key == SHOULDER_LEFT or key == SHOULDER_RIGHT or key == CLEANUP_KEY) and shoulderBound)
     if owner == UIParent and ours and not reclaimQueued then
         reclaimQueued = true
         After(0, Reclaim)
@@ -2291,6 +2325,7 @@ local function CreateLegend()
         { FACE_RIGHT, _G.FRAME_ACTION_CLOSE or CLOSE or "Close" },
         { SHOULDER_LEFT, "Previous section" },
         { SHOULDER_RIGHT, "Next section" },
+        { CLEANUP_KEY, "Hold: Clean up bags" },
     }
     local previous
     for _, prompt in ipairs(prompts) do
