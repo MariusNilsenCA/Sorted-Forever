@@ -767,6 +767,12 @@ S.ItemColumns = {
             f.typeIcon:SetPoint("CENTER")
         end,
         ["UpdateElement"] = function(self, data)
+            -- An item just sold or moved can have no data for a moment
+            if not data.classID then
+                self.typeIcon:Hide()
+                return
+            end
+            self.typeIcon:Show()
             local x = (data.classID % 8) / 8
             local y = math.floor(data.classID / 8) / 8
             self.typeIcon:SetTexCoord(x, x + 0.125, y, y + 0.125)

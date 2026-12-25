@@ -2187,6 +2187,11 @@ bagWatcher:SetScript("OnUpdate", function()
         return
     end
     WrapBags(list)
+    -- When the bags last had the cursor (the loot window takes it before LOOT_OPENED is seen)
+    local manager = Manager()
+    if manager and manager.isUIFocused == true and manager.focusedFrame == f then
+        GP.bagsFocusedAt = GetTime()
+    end
     local current = GP.IsEnabled() and GP.CurrentButton()
     local bag = current and ZoneOf(current) == "bags" and current.containerID or nil
     if bag ~= nil then
@@ -2465,6 +2470,87 @@ f:HookScript("OnHide", function()
 end)
 
 GP.Track(f, false, PrimaryCloseHandler)
+
+-- Opening a container from the bags (a clam, a lockbox) shows the loot window. The loot window
+-- hands control back to the player when it closes, so the bag window, still open, lost the
+-- cursor. When the bags had the cursor as the loot window opened, they get it back: the bag
+-- window is listed again, which focuses it (both through the manager's taint-safe calls).
+local bagsHadCursorAtLoot = false
+local lootItemID -- the item the cursor was on as the loot window opened (the clam just opened)
+
+-- The row button of the item list showing an item with this ID (nil if none is shown)
+local function ShownRowOf(list, itemID)
+    for _, row in ipairs(list.entryButtons) do
+        local button = row.button
+        if row:IsVisible() and button and button:IsVisible() and row.bag and row.slot
+            and C_Container.GetContainerItemID(row.bag, row.slot) == itemID then
+            return button
+        end
+    end
+end
+
+-- The cursor goes back to the stack of the item opened (the rest of the clams); if none is left,
+-- to the item it was on
+local function SelectLootedItem(itemID)
+    local list = S.primaryItemList
+    if not (list and itemID) or InCombat() then
+        SelectItems()
+        return
+    end
+    local button = ShownRowOf(list, itemID)
+    if button then
+        Select(button)
+        return
+    end
+    -- Not in view: scroll to it, then look again
+    for i, entry in ipairs(list.displayedEntryData or {}) do
+        if entry.bag and entry.slot and C_Container.GetContainerItemID(entry.bag, entry.slot) == itemID then
+            ScrollTo(list, floor((i - 1) / SlotsPerRow(list, "entry")))
+            After(0.05, function()
+                local found = not InCombat() and ShownRowOf(list, itemID)
+                if found then
+                    Select(found)
+                else
+                    SelectItems()
+                end
+            end)
+            return
+        end
+    end
+    SelectItems()
+end
+
+local lootEvents = CreateFrame("Frame")
+lootEvents:RegisterEvent("LOOT_OPENED")
+lootEvents:RegisterEvent("LOOT_CLOSED")
+lootEvents:SetScript("OnEvent", function(_, event)
+    if event == "LOOT_OPENED" then
+        -- The loot window may have taken the cursor already: the bags count if they had it a
+        -- moment ago
+        bagsHadCursorAtLoot = f:IsShown() and GP.bagsFocusedAt ~= nil and GetTime() - GP.bagsFocusedAt < 1.5
+        local _, _, info = ItemOf(lastRowButton)
+        lootItemID = bagsHadCursorAtLoot and info and info.itemID or nil
+        return
+    end
+    if not bagsHadCursorAtLoot then
+        return
+    end
+    bagsHadCursorAtLoot = false
+    After(0.1, function()
+        local manager = Manager()
+        if InCombat() or not manager or not f:IsShown() or not GP.IsEnabled() then
+            return
+        end
+        local itemID = lootItemID
+        lootItemID = nil
+        if not (manager.isUIFocused == true and manager.focusedFrame == f) then
+            Unregister(f)
+            registered[f] = nil -- listed again even if the manager had dropped it already
+            Register(f)
+        end
+        After(0.1, function() SelectLootedItem(itemID) end)
+    end)
+end)
 
 
 --------------------------------------------------------------------------------------------------
