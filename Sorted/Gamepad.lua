@@ -2220,6 +2220,60 @@ function GP.EnableStickScroll()
     pcall(nav.SetScrollFrameForFrame, nav, S.primaryFrame, proxy)
 end
 
+-- The right stick's glyph on the scroll bar's thumb (as Controller Companion shows it): the right
+-- stick scrolls the list. Shown only with the gamepad UI and while the list can scroll.
+local STICK_GLYPH_SIZE = 40
+local function StickGlyphAtlas()
+    local util = _G.InputIconTextureSetUtility
+    if util and util.GetActiveInputIconButtonTextures then
+        for _, key in ipairs({ "PADRSTICKAXIS", "PADRSTICK" }) do
+            local ok, textures = pcall(util.GetActiveInputIconButtonTextures, key)
+            local atlas = ok and type(textures) == "table" and textures[1]
+            if atlas and C_Texture.GetAtlasInfo(atlas) then
+                return atlas
+            end
+        end
+    end
+    for _, atlas in ipairs({ "Gamepad-PS-StickR-UpDown-Normal", "gamepad-ps-stickr-normal",
+                             "gamepad-xbox1-stickr-normal", "gamepad-generic-stickr-normal" }) do
+        if C_Texture.GetAtlasInfo(atlas) then
+            return atlas
+        end
+    end
+end
+local function CreateStickGlyph(list)
+    local bar = list and list.scrollBar
+    local thumb = bar and bar.ThumbTexture
+    if not thumb or list.gamepadStickGlyph then
+        return
+    end
+    local holder = CreateFrame("Frame", nil, bar)
+    holder:SetSize(1, 1)
+    holder:SetPoint("CENTER", thumb, "CENTER")
+    holder:SetFrameLevel(bar:GetFrameLevel() + 5)
+    local glyph = holder:CreateTexture(nil, "OVERLAY")
+    glyph:SetSize(STICK_GLYPH_SIZE, STICK_GLYPH_SIZE)
+    glyph:SetPoint("CENTER")
+    glyph:Hide()
+    local elapsedSince = 1
+    holder:SetScript("OnUpdate", function(_, elapsed)
+        elapsedSince = elapsedSince + elapsed
+        if elapsedSince < 0.2 then
+            return
+        end
+        elapsedSince = 0
+        local atlas = GP.IsEnabled() and thumb:IsShown() and StickGlyphAtlas()
+        if atlas then
+            glyph:SetAtlas(atlas)
+        end
+        glyph:SetShown(atlas and true or false)
+    end)
+    list.gamepadStickGlyph = glyph
+end
+f:HookScript("OnShow", function()
+    CreateStickGlyph(S.primaryItemList)
+end)
+
 -- A legend under the window: A Select · X Use · Y More · B Close · LB Previous section · RB Next section
 legend = CreateFrame("Frame", nil, f)
 legend:SetSize(1, 24)
