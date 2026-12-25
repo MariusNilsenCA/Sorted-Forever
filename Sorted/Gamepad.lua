@@ -2145,7 +2145,8 @@ local function WrapBags(list)
             wrappedBags[bag] = true
             local original = bag:GetScript("OnClick")
             bag:SetScript("OnClick", function(self, button, down)
-                if button == "LeftButton" and GP.IsCursorOn(self) then
+                -- With an item on the cursor (a new bag picked up), A puts it in this bag slot
+                if button == "LeftButton" and GP.IsCursorOn(self) and not CursorHasItem() then
                     GP.ToggleBagFilter(list, self.containerID)
                 elseif original then
                     original(self, button, down)
