@@ -284,6 +284,64 @@ function S.Utils.ToggleBlizzBags()
     end
 end
 
+-- In combat the bag button opens Blizzard's bags (Sorted's window is not usable with the controller
+-- in combat). Swapped as combat starts, before the lockdown; swapped back after combat once
+-- Blizzard's bags are closed. Not done when Blizzard's bags were picked by hand.
+do
+    local swapped = false
+    local function BlizzBagOpen()
+        local combined = _G.ContainerFrameCombinedBags
+        if combined and combined:IsVisible() then return true end
+        for i = 1, (NUM_CONTAINER_FRAMES or 13) do
+            local f = _G["ContainerFrame" .. i]
+            if f and f:IsVisible() then return true end
+        end
+        return false
+    end
+    local function SwapBack()
+        if not swapped or InCombatLockdown() then return end
+        if BlizzBagOpen() then
+            C_Timer.After(0.5, SwapBack)
+            return
+        end
+        swapped = false
+        S.Utils.KillBlizzBags()
+    end
+    local combatFrame = CreateFrame("Frame")
+    combatFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
+    combatFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    combatFrame:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" then
+            if not swapped and not killableFramesParent:IsShown() then
+                swapped = true
+                -- Blizzard's bags opened along with Sorted stay "shown" under the hidden parent:
+                -- hidden first (no scripts run while they can't be seen), or they'd pop up now
+                local combined = _G.ContainerFrameCombinedBags
+                if combined and combined:IsShown() then combined:Hide() end
+                for i = 1, (NUM_CONTAINER_FRAMES or 13) do
+                    local f = _G["ContainerFrame" .. i]
+                    if f and f:IsShown() then f:Hide() end
+                end
+                S.Utils.ResurrectBlizzBags()
+            end
+        else
+            SwapBack()
+        end
+    end)
+end
+
+-- Switch between Sorted and Blizzard's bags. With the Gamepad UI the bags are only closed: opening
+-- Blizzard's bag from addon code taints its controller footer and the controller stops working.
+-- The next press of the bag button opens it cleanly.
+function S.Utils.ReopenBags()
+    CloseAllBags()
+    if S.Gamepad and S.Gamepad.IsEnabled and S.Gamepad.IsEnabled() then
+        print("|cffe6b85cSorted|r: bags switched. Press your bag button to open them.")
+        return
+    end
+    OpenAllBags()
+end
+
 local function CreateToggleButton(parent)
     if parent.ClickableTitleFrame then
         parent.ClickableTitleFrame:Hide()
@@ -315,8 +373,7 @@ local function CreateToggleButton(parent)
     end)
     button:HookScript("OnClick", function(self)
         S.Utils.ToggleBlizzBags()
-        CloseAllBags()
-        OpenAllBags()
+        S.Utils.ReopenBags()
     end)
     return button
 end

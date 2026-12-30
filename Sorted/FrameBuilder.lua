@@ -187,8 +187,7 @@ f.wowButton:SetPoint("CENTER", f, "TOPRIGHT", -42, -12)
 f.wowButton:SetFrameLevel(600)
 f.wowButton:SetScript("OnClick", function(self, button, down)
     S.Utils.ResurrectBlizzBags()
-    CloseAllBags()
-    OpenAllBags()
+    S.Utils.ReopenBags()
 end)
 
 
